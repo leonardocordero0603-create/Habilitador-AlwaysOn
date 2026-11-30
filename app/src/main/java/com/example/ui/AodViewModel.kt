@@ -9,7 +9,11 @@ import com.example.aod.AodLiveStateHolder
 import com.example.aod.AodScreenOffController
 import com.example.aod.OptimizationStep
 import com.example.aod.OptimizationSummary
+import com.example.aod.PowerMode
 import com.example.aod.SamsungAodManager
+import com.example.aod.SmartPowerGovernor
+import com.example.aod.SmartPowerPolicy
+import com.example.aod.ThermalTier
 import com.example.aod.WallpaperImportResult
 import com.example.aod.WallpaperMonoProcessor
 import com.example.data.AodPreferencesRepository
@@ -42,6 +46,16 @@ data class AodUiState(
     val deviceStatus: SamsungDeviceStatus,
     val preferences: AodPreferences = AodPreferences(),
     val optimizationSummary: OptimizationSummary = OptimizationSummary(0, 6, null),
+    val powerPolicy: SmartPowerPolicy = SmartPowerGovernor.evaluatePolicy(
+        smartGuardEnabled = true,
+        targetBrightness = 0.14f,
+        batteryPercent = null,
+        isCharging = false,
+        batteryTempC = null,
+        thermalStatus = 0,
+        isPowerSaveMode = false,
+        ambientLux = null
+    ),
     val feedbackMessage: String? = null,
     val showWriteSettingsDialog: Boolean = false,
     val adbGrantCommand: String = "",
@@ -72,11 +86,22 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
         _showWriteSettingsDialog,
         _showQrDialog
     ) { status, prefs, feedback, showDialog, showQr ->
+        val policy = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = prefs.smartPowerGuardEnabled,
+            targetBrightness = prefs.brightnessLevel,
+            batteryPercent = status.batteryPercent,
+            isCharging = status.isCharging,
+            batteryTempC = status.batteryTemperatureC,
+            thermalStatus = 0,
+            isPowerSaveMode = status.isPowerSaveMode,
+            ambientLux = null
+        )
         try {
             AodUiState(
                 deviceStatus = status,
                 preferences = prefs,
                 optimizationSummary = aodManager.evaluateOptimizations(status),
+                powerPolicy = policy,
                 feedbackMessage = feedback,
                 showWriteSettingsDialog = showDialog,
                 adbGrantCommand = aodManager.getAdbGrantCommand(),
@@ -84,7 +109,7 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
                 showQrDialog = showQr
             )
         } catch (_: Throwable) {
-            AodUiState(deviceStatus = status, preferences = prefs)
+            AodUiState(deviceStatus = status, preferences = prefs, powerPolicy = policy)
         }
     }.combine(_showPermissionsWizard) { state, showWizard ->
         state.copy(showPermissionsWizard = showWizard)
@@ -284,6 +309,17 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
     fun setPocketModeEnabled(enabled: Boolean) {
         viewModelScope.launch {
             prefsRepo.updatePocketModeEnabled(enabled)
+        }
+    }
+
+    fun setSmartPowerGuardEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.updateSmartPowerGuardEnabled(enabled)
+            _feedbackMessage.value = if (enabled) {
+                "Protección térmica y batería inteligente activada."
+            } else {
+                "Protección automática desactivada; brillo y animaciones en modo manual."
+            }
         }
     }
 

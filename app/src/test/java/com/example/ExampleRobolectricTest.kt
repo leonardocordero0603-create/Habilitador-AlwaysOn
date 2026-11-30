@@ -583,4 +583,54 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         assertTrue(dismissed)
     }
+
+    @Test
+    fun `smart power guard preference persists and gates auto AOD on critical low battery or heat`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = com.example.data.AodPreferencesRepository(context)
+        assertTrue(repo.getCachedSmartPowerGuardEnabled())
+
+        kotlinx.coroutines.runBlocking {
+            repo.updateSmartPowerGuardEnabled(false)
+            assertFalse(repo.getCachedSmartPowerGuardEnabled())
+            assertFalse(repo.preferencesFlow.first().smartPowerGuardEnabled)
+
+            repo.updateSmartPowerGuardEnabled(true)
+            assertTrue(repo.getCachedSmartPowerGuardEnabled())
+            assertTrue(repo.preferencesFlow.first().smartPowerGuardEnabled)
+        }
+
+        // Critical 8% unplugged blocks auto-AOD
+        val criticalLowIntent = android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).apply {
+            putExtra(android.os.BatteryManager.EXTRA_LEVEL, 8)
+            putExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            putExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)
+            putExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 310)
+        }
+        @Suppress("DEPRECATION")
+        context.sendStickyBroadcast(criticalLowIntent)
+        assertFalse(com.example.aod.SmartPowerGovernor.shouldAllowAutoAod(context))
+
+        // Critical 45.5C temperature blocks auto-AOD even while charging
+        val overheatIntent = android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).apply {
+            putExtra(android.os.BatteryManager.EXTRA_LEVEL, 60)
+            putExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            putExtra(android.os.BatteryManager.EXTRA_PLUGGED, android.os.BatteryManager.BATTERY_PLUGGED_AC)
+            putExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 455)
+        }
+        @Suppress("DEPRECATION")
+        context.sendStickyBroadcast(overheatIntent)
+        assertFalse(com.example.aod.SmartPowerGovernor.shouldAllowAutoAod(context))
+
+        // Normal 65% and 31.0C allows auto-AOD cleanly
+        val normalIntent = android.content.Intent(android.content.Intent.ACTION_BATTERY_CHANGED).apply {
+            putExtra(android.os.BatteryManager.EXTRA_LEVEL, 65)
+            putExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            putExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0)
+            putExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 310)
+        }
+        @Suppress("DEPRECATION")
+        context.sendStickyBroadcast(normalIntent)
+        assertTrue(com.example.aod.SmartPowerGovernor.shouldAllowAutoAod(context))
+    }
 }

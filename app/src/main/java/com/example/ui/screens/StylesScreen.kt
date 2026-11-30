@@ -152,6 +152,7 @@ fun StylesScreen(
     onSelectWallpaperCrop: (AodWallpaperCrop) -> Unit = {},
     onToggleWallpaperVignette: (Boolean) -> Unit = {},
     onToggleWallpaperBlur: (Boolean) -> Unit = {},
+    onToggleSmartPowerGuard: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val prefs = uiState.preferences
@@ -1208,6 +1209,14 @@ fun StylesScreen(
                                 tag = "pocket_mode_switch"
                             )
                         }
+                        HorizontalDivider(color = OledOutlineSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                        AodSettingSwitchRow(
+                            title = "Protección térmica y batería inteligente",
+                            subtitle = "Limita a 60 Hz, atenúa de noche, pausa animaciones si se calienta y protege por debajo del 10%",
+                            checked = prefs.smartPowerGuardEnabled,
+                            onCheckedChange = onToggleSmartPowerGuard,
+                            tag = "smart_power_guard_switch"
+                        )
                     }
                 }
             }

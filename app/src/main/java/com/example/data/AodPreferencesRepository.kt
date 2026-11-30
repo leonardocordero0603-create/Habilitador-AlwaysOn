@@ -62,6 +62,7 @@ class AodPreferencesRepository(private val context: Context) {
         val WALLPAPER_CROP = stringPreferencesKey("wallpaper_crop")
         val WALLPAPER_VIGNETTE = booleanPreferencesKey("wallpaper_vignette")
         val WALLPAPER_BLUR = booleanPreferencesKey("wallpaper_blur")
+        val SMART_POWER_GUARD = booleanPreferencesKey("smart_power_guard")
         val IS_PRO_UNLOCKED = booleanPreferencesKey("is_pro_unlocked")
     }
 
@@ -93,6 +94,7 @@ class AodPreferencesRepository(private val context: Context) {
             val wallpaperCrop = AodWallpaperCrop.fromId(prefs[Keys.WALLPAPER_CROP])
             val wallpaperVignette = prefs[Keys.WALLPAPER_VIGNETTE] ?: true
             val wallpaperBlur = prefs[Keys.WALLPAPER_BLUR] ?: false
+            val smartPowerGuard = prefs[Keys.SMART_POWER_GUARD] ?: true
             try {
                 val cache = quickCache
                 if (cache != null && (
@@ -108,7 +110,8 @@ class AodPreferencesRepository(private val context: Context) {
                             cache.getString("wallpaper_artwork", null) != wallpaperArtwork.id ||
                             cache.getString("wallpaper_crop", null) != wallpaperCrop.id ||
                             cache.getBoolean("wallpaper_vignette", true) != wallpaperVignette ||
-                            cache.getBoolean("wallpaper_blur", false) != wallpaperBlur
+                            cache.getBoolean("wallpaper_blur", false) != wallpaperBlur ||
+                            cache.getBoolean("smart_power_guard", true) != smartPowerGuard
                         )
                 ) {
                     cache.edit()
@@ -125,6 +128,7 @@ class AodPreferencesRepository(private val context: Context) {
                         .putString("wallpaper_crop", wallpaperCrop.id)
                         .putBoolean("wallpaper_vignette", wallpaperVignette)
                         .putBoolean("wallpaper_blur", wallpaperBlur)
+                        .putBoolean("smart_power_guard", smartPowerGuard)
                         .apply()
                 }
             } catch (_: Throwable) {
@@ -150,6 +154,7 @@ class AodPreferencesRepository(private val context: Context) {
             autoAodOnScreenOff = autoEnabled,
             autoAodOnlyCharging = onlyCharging,
             pocketModeEnabled = prefs[Keys.POCKET_MODE_ENABLED] ?: true,
+            smartPowerGuardEnabled = smartPowerGuard,
             showNotifications = prefs[Keys.SHOW_NOTIFICATIONS] ?: true,
             showMusicControls = prefs[Keys.SHOW_MUSIC_CONTROLS] ?: true,
             transitionStyle = AodTransitionStyle.fromId(prefs[Keys.TRANSITION_STYLE]),
@@ -215,6 +220,10 @@ class AodPreferencesRepository(private val context: Context) {
     fun getCachedWallpaperBlur(): Boolean = runCatching {
         quickCache?.getBoolean("wallpaper_blur", false)
     }.getOrNull() ?: false
+
+    fun getCachedSmartPowerGuardEnabled(): Boolean = runCatching {
+        quickCache?.getBoolean("smart_power_guard", true)
+    }.getOrNull() ?: true
 
     suspend fun updateClockStyle(style: AodClockStyle) {
         context.aodDataStore.edit { it[Keys.CLOCK_STYLE] = style.id }
@@ -367,6 +376,11 @@ class AodPreferencesRepository(private val context: Context) {
     suspend fun updateWallpaperBlur(enabled: Boolean) {
         runCatching { quickCache?.edit()?.putBoolean("wallpaper_blur", enabled)?.apply() }
         context.aodDataStore.edit { it[Keys.WALLPAPER_BLUR] = enabled }
+    }
+
+    suspend fun updateSmartPowerGuardEnabled(enabled: Boolean) {
+        runCatching { quickCache?.edit()?.putBoolean("smart_power_guard", enabled)?.apply() }
+        context.aodDataStore.edit { it[Keys.SMART_POWER_GUARD] = enabled }
     }
 
     suspend fun updateProUnlocked(unlocked: Boolean) {

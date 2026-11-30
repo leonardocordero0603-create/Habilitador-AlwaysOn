@@ -44,7 +44,7 @@ class AODDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwner 
         isScreenBright = false
 
         val repo = AodPreferencesRepository(applicationContext)
-        val (batteryPercent, isCharging) = readBattery()
+        val telemetry = SmartPowerGovernor.readTelemetry(applicationContext)
 
         val composeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@AODDreamService)
@@ -53,20 +53,33 @@ class AODDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwner 
                 val prefs by repo.preferencesFlow.collectAsStateWithLifecycle(
                     initialValue = AodPreferences()
                 )
+                val policy = SmartPowerGovernor.evaluatePolicy(
+                    smartGuardEnabled = prefs.smartPowerGuardEnabled,
+                    targetBrightness = prefs.brightnessLevel,
+                    batteryPercent = telemetry.batteryPercent,
+                    isCharging = telemetry.isCharging,
+                    batteryTempC = telemetry.batteryTempC,
+                    thermalStatus = telemetry.thermalStatus,
+                    isPowerSaveMode = telemetry.isPowerSaveMode,
+                    ambientLux = null
+                )
+                val effectivePrefs = SmartPowerGovernor.applyToPreferences(prefs, policy)
                 val notifications by AodLiveStateHolder.notifications.collectAsStateWithLifecycle()
                 val samsungMusic by AodLiveStateHolder.samsungMusic.collectAsStateWithLifecycle()
                 AlwaysOnTheme(darkTheme = true) {
                     AodTransitionContainer(
                         visible = true,
-                        transitionStyle = prefs.transitionStyle,
-                        accentColor = prefs.accentColor.color,
+                        transitionStyle = effectivePrefs.transitionStyle,
+                        accentColor = effectivePrefs.accentColor.color,
                         animateOnInitialShow = true
                     ) {
                         AodClockCanvas(
-                            preferences = prefs,
-                            batteryPercent = batteryPercent,
-                            isCharging = isCharging,
+                            preferences = effectivePrefs,
+                            batteryPercent = telemetry.batteryPercent,
+                            isCharging = telemetry.isCharging,
                             isPreview = false,
+                            allowContinuousAnimations = policy.allowContinuousAnimations,
+                            compactNowBarIntervalMs = policy.compactNowBarIntervalMs,
                             notifications = notifications,
                             samsungMusic = samsungMusic,
                             onMusicPrevious = AodLiveStateHolder::skipToPrevious,
@@ -95,22 +108,5 @@ class AODDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwner 
     override fun onDetachedFromWindow() {
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDetachedFromWindow()
-    }
-
-    private fun readBattery(): Pair<Int?, Boolean> {
-        val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        val percent = if (level >= 0 && scale > 0) {
-            ((level * 100f) / scale).toInt().coerceIn(0, 100)
-        } else {
-            val bm = getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-            val prop = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-            if (prop in 0..100) prop else null
-        }
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
-        return percent to charging
     }
 }

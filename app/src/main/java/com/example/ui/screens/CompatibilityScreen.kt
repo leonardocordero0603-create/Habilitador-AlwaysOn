@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
@@ -40,6 +41,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.aod.OptimizationStep
+import com.example.aod.PowerMode
 import com.example.ui.AodUiState
 import com.example.ui.components.ActionControlCard
 import com.example.ui.theme.AmberWarning
@@ -77,9 +81,12 @@ fun CompatibilityScreen(
     onRunNextOptimization: () -> Unit,
     onOpenPermissionsWizard: () -> Unit = {},
     onRequestOptimizationStep: (OptimizationStep) -> Unit = {},
+    onToggleSmartPowerGuard: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val status = uiState.deviceStatus
+    val prefs = uiState.preferences
+    val policy = uiState.powerPolicy
     val opt = uiState.optimizationSummary
     val oneUiShape = RoundedCornerShape(24.dp)
 
@@ -248,6 +255,105 @@ fun CompatibilityScreen(
                             ) {
                                 Text("Abrir asistente completo paso a paso", color = IceCyan)
                             }
+                        }
+                    }
+                }
+            }
+
+            // Smart Thermal & Battery Guard Card
+            item {
+                val badgeColor = when (policy.powerMode) {
+                    PowerMode.NORMAL -> EmeraldActive
+                    PowerMode.ECO_BATTERY -> IceCyan
+                    PowerMode.THERMAL_RELIEF,
+                    PowerMode.THERMAL_COOL_BLACK,
+                    PowerMode.PAUSED_PROTECTION -> AmberWarning
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("smart_power_guard_card"),
+                    shape = oneUiShape,
+                    colors = CardDefaults.cardColors(containerColor = OledSurface),
+                    border = BorderStroke(1.dp, OledOutline)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Shield,
+                                    contentDescription = null,
+                                    tint = if (prefs.smartPowerGuardEnabled) badgeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Escudo térmico y batería",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                color = badgeColor.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = policy.statusLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = badgeColor,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = policy.statusDetail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = OledOutlineSubtle)
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { onToggleSmartPowerGuard(!prefs.smartPowerGuardEnabled) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ahorro adaptativo automático",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "60 Hz en reposo, atenuación ambiental, control de calor y pausa automática bajo 10%",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Switch(
+                                checked = prefs.smartPowerGuardEnabled,
+                                onCheckedChange = onToggleSmartPowerGuard,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color(0xFF041322),
+                                    checkedTrackColor = IceCyan
+                                ),
+                                modifier = Modifier.testTag("compat_smart_power_guard_switch")
+                            )
                         }
                     }
                 }

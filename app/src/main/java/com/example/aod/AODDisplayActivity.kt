@@ -154,6 +154,14 @@ class AODDisplayActivity : ComponentActivity() {
 
             val lp = window.attributes
             lp.screenBrightness = 0.01f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                preferencesRepository.getCachedSmartPowerGuardEnabled()
+            ) {
+                val lowHzModeId = selectLowRefreshDisplayModeId()
+                if (lowHzModeId != 0) {
+                    lp.preferredDisplayModeId = lowHzModeId
+                }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
@@ -206,7 +214,8 @@ class AODDisplayActivity : ComponentActivity() {
                         wallpaperArtwork = preferencesRepository.getCachedWallpaperArtwork(),
                         wallpaperCrop = preferencesRepository.getCachedWallpaperCrop(),
                         wallpaperVignette = preferencesRepository.getCachedWallpaperVignette(),
-                        wallpaperBlur = preferencesRepository.getCachedWallpaperBlur()
+                        wallpaperBlur = preferencesRepository.getCachedWallpaperBlur(),
+                        smartPowerGuardEnabled = preferencesRepository.getCachedSmartPowerGuardEnabled()
                     )
                 }
                 var entryReady by remember(transitionGeneration) { mutableStateOf(false) }
@@ -284,6 +293,7 @@ class AODDisplayActivity : ComponentActivity() {
                         entryReady = entryReady,
                         brightnessRampFraction = brightnessRampFraction,
                         startedInAutoChargingMode = startedInAutoChargingMode,
+                        isResumed = isResumedState,
                         isExiting = exitPhase != AodExitPhase.NONE,
                         exitDurationMs = when (exitPhase) {
                             AodExitPhase.UNLOCK -> 200
@@ -292,16 +302,18 @@ class AODDisplayActivity : ComponentActivity() {
                             else -> 320
                         },
                         transitionGeneration = transitionGeneration,
-                        onProximityPowerStateChanged = { covered ->
+                        onProximityPowerStateChanged = { covered, effectiveBrightness, preferLowHz ->
                             applyWindowPowerState(
                                 covered = covered,
                                 brightnessRampFraction = brightnessRampFraction,
-                                targetBrightness = prefs.brightnessLevel
+                                targetBrightness = effectiveBrightness,
+                                preferLowRefreshHz = preferLowHz
                             )
                         },
                         onCheckSmartUnlock = { checkSmartKeyguardUnlock() },
                         onUnlockDismiss = { beginAnimatedExit(AodExitPhase.UNLOCK) },
                         onPowerDisconnectedDismiss = { beginAnimatedExit(AodExitPhase.DISCONNECT) },
+                        onPowerProtectionDismiss = { beginAnimatedExit(AodExitPhase.DISCONNECT) },
                         onPowerPressedWhileAod = { pocketCovered ->
                             handlePowerPressedWhileAod(pocketCovered)
                         },
@@ -479,10 +491,33 @@ class AODDisplayActivity : ComponentActivity() {
         }
     }
 
+    private fun selectLowRefreshDisplayModeId(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return 0
+        return try {
+            val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return 0
+            val activeMode = currentDisplay.mode
+            val sameResModes = currentDisplay.supportedModes.filter {
+                it.physicalWidth == activeMode.physicalWidth &&
+                    it.physicalHeight == activeMode.physicalHeight &&
+                    it.refreshRate >= 47f
+            }
+            val lowest = sameResModes.minByOrNull { it.refreshRate } ?: return 0
+            if (lowest.modeId != activeMode.modeId) lowest.modeId else 0
+        } catch (_: Throwable) {
+            0
+        }
+    }
+
     private fun applyWindowPowerState(
         covered: Boolean,
         brightnessRampFraction: Float,
-        targetBrightness: Float
+        targetBrightness: Float,
+        preferLowRefreshHz: Boolean
     ) {
         if (exitPhase == AodExitPhase.POWER_PRESS || isFinishingSmartly) return
         try {
@@ -496,8 +531,19 @@ class AODDisplayActivity : ComponentActivity() {
                 val clampedTarget = targetBrightness.coerceIn(0.03f, 0.45f)
                 val ramped = 0.01f + (clampedTarget - 0.01f) * brightnessRampFraction.coerceIn(0f, 1f)
                 val updatedLp = window.attributes
+                var changed = false
                 if (abs(updatedLp.screenBrightness - ramped) > 0.0005f) {
                     updatedLp.screenBrightness = ramped
+                    changed = true
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val targetModeId = if (preferLowRefreshHz) selectLowRefreshDisplayModeId() else 0
+                    if (updatedLp.preferredDisplayModeId != targetModeId) {
+                        updatedLp.preferredDisplayModeId = targetModeId
+                        changed = true
+                    }
+                }
+                if (changed) {
                     window.attributes = updatedLp
                 }
             }
@@ -629,6 +675,9 @@ class AODDisplayActivity : ComponentActivity() {
 
             val updatedLp = window.attributes
             updatedLp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                updatedLp.preferredDisplayModeId = 0
+            }
             window.attributes = updatedLp
         } catch (_: Throwable) {
             // Safe fallback
@@ -668,13 +717,15 @@ private fun AodFullscreenScreen(
     entryReady: Boolean,
     brightnessRampFraction: Float,
     startedInAutoChargingMode: Boolean,
+    isResumed: Boolean,
     isExiting: Boolean,
     exitDurationMs: Int,
     transitionGeneration: Int,
-    onProximityPowerStateChanged: (Boolean) -> Unit,
+    onProximityPowerStateChanged: (Boolean, Float, Boolean) -> Unit,
     onCheckSmartUnlock: () -> Boolean,
     onUnlockDismiss: () -> Unit,
     onPowerDisconnectedDismiss: () -> Unit,
+    onPowerProtectionDismiss: () -> Unit,
     onPowerPressedWhileAod: (Boolean) -> Unit,
     onExit: () -> Unit,
     onExitAnimationFinished: () -> Unit
@@ -682,25 +733,78 @@ private fun AodFullscreenScreen(
     val context = LocalContext.current
     val notifications by AodLiveStateHolder.notifications.collectAsStateWithLifecycle()
     val samsungMusic by AodLiveStateHolder.samsungMusic.collectAsStateWithLifecycle()
-    var batteryPercent by remember { mutableStateOf<Int?>(null) }
-    var isCharging by remember { mutableStateOf(false) }
-    var wasChargingDuringSession by remember { mutableStateOf(false) }
+    val initialTelemetry = remember(context) { SmartPowerGovernor.readTelemetry(context) }
+    var batteryPercent by remember { mutableStateOf(initialTelemetry.batteryPercent) }
+    var isCharging by remember { mutableStateOf(initialTelemetry.isCharging) }
+    var batteryTempC by remember { mutableStateOf(initialTelemetry.batteryTempC) }
+    var thermalStatus by remember { mutableIntStateOf(initialTelemetry.thermalStatus) }
+    var isPowerSaveMode by remember { mutableStateOf(initialTelemetry.isPowerSaveMode) }
+    var ambientLux by remember { mutableStateOf<Float?>(null) }
+    var wasChargingDuringSession by remember { mutableStateOf(initialTelemetry.isCharging) }
     var showHint by remember(transitionGeneration) { mutableStateOf(false) }
     var isPocketCovered by remember { mutableStateOf(false) }
     val latestOnlyCharging by androidx.compose.runtime.rememberUpdatedState(preferences.autoAodOnlyCharging)
     val latestAutoAodEnabled by androidx.compose.runtime.rememberUpdatedState(preferences.autoAodOnScreenOff)
     val latestStartedAutoCharging by androidx.compose.runtime.rememberUpdatedState(startedInAutoChargingMode)
 
-    LaunchedEffect(isPocketCovered, brightnessRampFraction, preferences.brightnessLevel) {
-        onProximityPowerStateChanged(isPocketCovered)
+    val smartPolicy = remember(
+        preferences.smartPowerGuardEnabled,
+        preferences.brightnessLevel,
+        batteryPercent,
+        isCharging,
+        batteryTempC,
+        thermalStatus,
+        isPowerSaveMode,
+        ambientLux
+    ) {
+        SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = preferences.smartPowerGuardEnabled,
+            targetBrightness = preferences.brightnessLevel,
+            batteryPercent = batteryPercent,
+            isCharging = isCharging,
+            batteryTempC = batteryTempC,
+            thermalStatus = thermalStatus,
+            isPowerSaveMode = isPowerSaveMode,
+            ambientLux = ambientLux
+        )
     }
 
-    // Watch Keyguard lock->unlock transitions (e.g., side or under-display fingerprint unlock)
+    val effectivePreferences = remember(preferences, smartPolicy) {
+        SmartPowerGovernor.applyToPreferences(preferences, smartPolicy)
+    }
+    val latestPocketCovered by androidx.compose.runtime.rememberUpdatedState(isPocketCovered)
+    val latestResumed by androidx.compose.runtime.rememberUpdatedState(isResumed)
+    val latestPollIntervalMs by androidx.compose.runtime.rememberUpdatedState(smartPolicy.keyguardPollIntervalMs)
+
+    LaunchedEffect(
+        isPocketCovered,
+        brightnessRampFraction,
+        smartPolicy.effectiveBrightness,
+        smartPolicy.preferredLowRefreshHz
+    ) {
+        onProximityPowerStateChanged(
+            isPocketCovered,
+            smartPolicy.effectiveBrightness,
+            smartPolicy.preferredLowRefreshHz
+        )
+    }
+
+    LaunchedEffect(smartPolicy.pauseAod, entryReady, prefsLoaded, isExiting) {
+        if (prefsLoaded && entryReady && !isExiting && smartPolicy.pauseAod) {
+            onPowerProtectionDismiss()
+        }
+    }
+
+    // Watch Keyguard lock->unlock transitions cleanly without hammering KeyguardManager
     LaunchedEffect(Unit) {
-        delay(40L)
+        delay(60L)
         while (true) {
-            if (onCheckSmartUnlock()) break
-            delay(250L)
+            if (latestResumed && !latestPocketCovered) {
+                if (onCheckSmartUnlock()) break
+                delay(latestPollIntervalMs.coerceIn(600L, 2000L))
+            } else {
+                delay(1500L)
+            }
         }
     }
 
@@ -714,8 +818,12 @@ private fun AodFullscreenScreen(
                         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
                         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
                         val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                        val rawTempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
                         if (level >= 0 && scale > 0) {
                             batteryPercent = ((level * 100f) / scale).toInt().coerceIn(0, 100)
+                        }
+                        if (rawTempTenths > 0) {
+                            batteryTempC = rawTempTenths / 10f
                         }
                         val nowCharging = plugged > 0 ||
                             status == BatteryManager.BATTERY_STATUS_CHARGING ||
@@ -738,6 +846,10 @@ private fun AodFullscreenScreen(
                             onPowerDisconnectedDismiss()
                         }
                     }
+                    PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
+                        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                        isPowerSaveMode = pm?.isPowerSaveMode == true
+                    }
                     Intent.ACTION_USER_PRESENT -> onUnlockDismiss()
                     Intent.ACTION_SCREEN_ON -> onCheckSmartUnlock()
                     Intent.ACTION_SCREEN_OFF -> {
@@ -750,6 +862,7 @@ private fun AodFullscreenScreen(
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -771,16 +884,23 @@ private fun AodFullscreenScreen(
         }
         sticky?.let { receiver.onReceive(context, it) }
 
-        if (batteryPercent == null) {
-            try {
-                val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-                val prop = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-                if (prop in 0..100) {
-                    batteryPercent = prop
+        val pm = try {
+            context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        } catch (_: Throwable) {
+            null
+        }
+        val thermalListener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null) {
+            PowerManager.OnThermalStatusChangedListener { status ->
+                thermalStatus = status
+            }.also { listener ->
+                try {
+                    pm.addThermalStatusListener(ContextCompat.getMainExecutor(context), listener)
+                } catch (_: Throwable) {
+                    // Safe fallback
                 }
-            } catch (_: Throwable) {
-                // Safe fallback
             }
+        } else {
+            null
         }
 
         onDispose {
@@ -789,43 +909,103 @@ private fun AodFullscreenScreen(
             } catch (_: Throwable) {
                 // Already unregistered
             }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null && thermalListener != null) {
+                try {
+                    pm.removeThermalStatusListener(thermalListener)
+                } catch (_: Throwable) {
+                    // Safe fallback
+                }
+            }
         }
     }
 
-    DisposableEffect(context, preferences.pocketModeEnabled) {
-        if (!preferences.pocketModeEnabled) {
-            isPocketCovered = false
-            return@DisposableEffect onDispose {}
-        }
-
+    DisposableEffect(context, preferences.pocketModeEnabled, preferences.smartPowerGuardEnabled) {
         val sensorManager = try {
             context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         } catch (_: Throwable) {
             null
         }
-        val proximitySensor = try {
-            sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
-        } catch (_: Throwable) {
+        val proximitySensor = if (preferences.pocketModeEnabled) {
+            try {
+                sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            isPocketCovered = false
             null
         }
-        if (sensorManager == null || proximitySensor == null) {
-            isPocketCovered = false
+        val lightSensor = if (preferences.smartPowerGuardEnabled) {
+            try {
+                sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            ambientLux = null
+            null
+        }
+
+        if (sensorManager == null || (proximitySensor == null && lightSensor == null)) {
+            if (proximitySensor == null) isPocketCovered = false
+            if (lightSensor == null) ambientLux = null
             return@DisposableEffect onDispose {}
         }
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
-                val distance = event?.values?.firstOrNull() ?: return
-                val threshold = if (proximitySensor.maximumRange > 0f) proximitySensor.maximumRange else 1f
-                isPocketCovered = distance < threshold
+                val sensorType = event?.sensor?.type ?: return
+                val value = event.values.firstOrNull() ?: return
+                when (sensorType) {
+                    Sensor.TYPE_PROXIMITY -> {
+                        val proxMax = proximitySensor?.maximumRange ?: 1f
+                        val threshold = if (proxMax > 0f) proxMax else 1f
+                        isPocketCovered = value < threshold
+                    }
+                    Sensor.TYPE_LIGHT -> {
+                        // Bucketed hysteresis prevents brightness flicker from minor lux fluctuations
+                        val currentBucket = ambientLux
+                        val nextBucket = when {
+                            currentBucket == null -> when {
+                                value < 6f -> 3f
+                                value <= 35f -> 20f
+                                else -> 100f
+                            }
+                            currentBucket < 6f -> when {
+                                value > 40f -> 100f
+                                value > 9f -> 20f
+                                else -> 3f
+                            }
+                            currentBucket <= 35f -> when {
+                                value < 4.5f -> 3f
+                                value > 42f -> 100f
+                                else -> 20f
+                            }
+                            else -> when {
+                                value < 4.5f -> 3f
+                                value < 28f -> 20f
+                                else -> 100f
+                            }
+                        }
+                        if (ambientLux != nextBucket) {
+                            ambientLux = nextBucket
+                        }
+                    }
+                }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
         try {
-            sensorManager.registerListener(listener, proximitySensor, SensorManager.SENSOR_DELAY_UI)
+            if (proximitySensor != null) {
+                sensorManager.registerListener(listener, proximitySensor, SensorManager.SENSOR_DELAY_NORMAL)
+            }
+            if (lightSensor != null) {
+                sensorManager.registerListener(listener, lightSensor, SensorManager.SENSOR_DELAY_NORMAL)
+            }
         } catch (_: Throwable) {
             isPocketCovered = false
+            ambientLux = null
         }
 
         onDispose {
@@ -868,8 +1048,8 @@ private fun AodFullscreenScreen(
             key(transitionGeneration) {
                 AodTransitionContainer(
                     visible = entryReady && !isExiting,
-                    transitionStyle = preferences.transitionStyle,
-                    accentColor = preferences.accentColor.color,
+                    transitionStyle = effectivePreferences.transitionStyle,
+                    accentColor = effectivePreferences.accentColor.color,
                     replayTrigger = transitionGeneration,
                     animateOnInitialShow = true,
                     exitDurationMs = exitDurationMs,
@@ -877,10 +1057,12 @@ private fun AodFullscreenScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     AodClockCanvas(
-                        preferences = preferences,
+                        preferences = effectivePreferences,
                         batteryPercent = batteryPercent,
                         isCharging = isCharging,
                         isPreview = false,
+                        allowContinuousAnimations = smartPolicy.allowContinuousAnimations,
+                        compactNowBarIntervalMs = smartPolicy.compactNowBarIntervalMs,
                         notifications = notifications,
                         samsungMusic = samsungMusic,
                         onMusicPrevious = AodLiveStateHolder::skipToPrevious,

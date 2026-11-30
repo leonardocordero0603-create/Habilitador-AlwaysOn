@@ -1,6 +1,9 @@
 package com.example
 
 import androidx.compose.ui.graphics.Color
+import com.example.aod.PowerMode
+import com.example.aod.SmartPowerGovernor
+import com.example.aod.ThermalTier
 import com.example.aod.WallpaperMonoProcessor
 import com.example.model.AodAccentColor
 import com.example.model.AodBackgroundStyle
@@ -153,5 +156,180 @@ class ExampleUnitTest {
         assertTrue(full.isFullyOptimized)
         assertEquals(0, full.pendingStepsCount)
         assertEquals(100, full.completionPercent)
+    }
+
+    @Test
+    fun `smart power governor adapts brightness animations and thermal protection cleanly`() {
+        val defaults = AodPreferences()
+        assertTrue(defaults.smartPowerGuardEnabled)
+
+        // Normal room conditions keep full user brightness & animations with 60Hz cap
+        val normal = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.24f,
+            batteryPercent = 76,
+            isCharging = false,
+            batteryTempC = 31.5f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = 120f
+        )
+        assertEquals(PowerMode.NORMAL, normal.powerMode)
+        assertEquals(ThermalTier.NORMAL, normal.thermalTier)
+        assertFalse(normal.pauseAod)
+        assertEquals(0.24f, normal.effectiveBrightness, 0.001f)
+        assertTrue(normal.allowSecondsTick)
+        assertTrue(normal.allowContinuousAnimations)
+        assertTrue(normal.preferredLowRefreshHz)
+        assertEquals(5000L, normal.compactNowBarIntervalMs)
+        assertEquals(850L, normal.keyguardPollIntervalMs)
+
+        // Dark room dims brightness gently without hurting clock readability
+        val darkRoom = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.24f,
+            batteryPercent = 76,
+            isCharging = false,
+            batteryTempC = 31.5f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = 2.0f
+        )
+        assertTrue(darkRoom.effectiveBrightness < 0.24f)
+        assertTrue(darkRoom.effectiveBrightness >= 0.04f)
+
+        // Eco battery mode (<=20% unplugged or system power saver) trims draw smoothly
+        val eco = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.30f,
+            batteryPercent = 18,
+            isCharging = false,
+            batteryTempC = 33.0f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = null
+        )
+        assertEquals(PowerMode.ECO_BATTERY, eco.powerMode)
+        assertFalse(eco.pauseAod)
+        assertTrue(eco.effectiveBrightness <= 0.11f)
+        assertFalse(eco.allowSecondsTick)
+        assertFalse(eco.allowContinuousAnimations)
+        assertEquals(0.50f, eco.wallpaperIntensityScale, 0.001f)
+
+        // Critical low battery (<=10% unplugged) pauses AOD; charging lifts pause
+        val criticalLow = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.14f,
+            batteryPercent = 9,
+            isCharging = false,
+            batteryTempC = 30.0f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = null
+        )
+        assertEquals(PowerMode.PAUSED_PROTECTION, criticalLow.powerMode)
+        assertTrue(criticalLow.pauseAod)
+
+        val lowOnCharger = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.14f,
+            batteryPercent = 9,
+            isCharging = true,
+            batteryTempC = 32.0f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = null
+        )
+        assertFalse(lowOnCharger.pauseAod)
+
+        // Warm thermal relief >= 38C
+        val warm = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.30f,
+            batteryPercent = 65,
+            isCharging = false,
+            batteryTempC = 39.4f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = null
+        )
+        assertEquals(PowerMode.THERMAL_RELIEF, warm.powerMode)
+        assertEquals(ThermalTier.WARM_RELIEF, warm.thermalTier)
+        assertFalse(warm.pauseAod)
+        assertTrue(warm.effectiveBrightness <= 0.14f)
+        assertFalse(warm.allowContinuousAnimations)
+
+        // Hot OLED cooling >= 42C forces temporary pure black without neon glow
+        val hot = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.30f,
+            batteryPercent = 65,
+            isCharging = false,
+            batteryTempC = 42.6f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = null
+        )
+        assertEquals(PowerMode.THERMAL_COOL_BLACK, hot.powerMode)
+        assertEquals(ThermalTier.HOT_COOLING, hot.thermalTier)
+        assertFalse(hot.pauseAod)
+        assertTrue(hot.suppressWallpaperAndGlow)
+        assertTrue(hot.effectiveBrightness <= 0.08f)
+
+        val styledPrefs = AodPreferences(
+            backgroundStyle = AodBackgroundStyle.WALLPAPER_MONO,
+            neonGlowEnabled = true,
+            showSeconds = true,
+            brightnessLevel = 0.30f
+        )
+        val cooledPrefs = SmartPowerGovernor.applyToPreferences(styledPrefs, hot)
+        assertEquals(AodBackgroundStyle.PURE_BLACK, cooledPrefs.backgroundStyle)
+        assertFalse(cooledPrefs.neonGlowEnabled)
+        assertFalse(cooledPrefs.showSeconds)
+        assertTrue(cooledPrefs.brightnessLevel <= 0.08f)
+
+        // Critical thermal >= 45C pauses AOD cleanly
+        val criticalHeat = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.14f,
+            batteryPercent = 70,
+            isCharging = true,
+            batteryTempC = 45.2f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = null
+        )
+        assertEquals(PowerMode.PAUSED_PROTECTION, criticalHeat.powerMode)
+        assertEquals(ThermalTier.CRITICAL_PAUSE, criticalHeat.thermalTier)
+        assertTrue(criticalHeat.pauseAod)
+
+        // Unknown / 0C sensor or disabled guard must never falsely throttle
+        val unknownTemp = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = true,
+            targetBrightness = 0.25f,
+            batteryPercent = 80,
+            isCharging = false,
+            batteryTempC = 0.0f,
+            thermalStatus = 0,
+            isPowerSaveMode = false,
+            ambientLux = null
+        )
+        assertEquals(ThermalTier.NORMAL, unknownTemp.thermalTier)
+        assertFalse(unknownTemp.pauseAod)
+
+        val disabled = SmartPowerGovernor.evaluatePolicy(
+            smartGuardEnabled = false,
+            targetBrightness = 0.35f,
+            batteryPercent = 5,
+            isCharging = false,
+            batteryTempC = 46.0f,
+            thermalStatus = 4,
+            isPowerSaveMode = true,
+            ambientLux = 1.0f
+        )
+        assertFalse(disabled.pauseAod)
+        assertEquals(0.35f, disabled.effectiveBrightness, 0.001f)
+        assertTrue(disabled.allowSecondsTick)
+        assertTrue(disabled.allowContinuousAnimations)
     }
 }

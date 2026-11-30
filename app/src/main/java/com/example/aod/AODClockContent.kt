@@ -92,6 +92,8 @@ fun AodClockCanvas(
     isCharging: Boolean,
     modifier: Modifier = Modifier,
     isPreview: Boolean = false,
+    allowContinuousAnimations: Boolean = true,
+    compactNowBarIntervalMs: Long = 5000L,
     notifications: AodNotificationsSnapshot = AodNotificationsSnapshot(),
     samsungMusic: SamsungMusicState? = null,
     onMusicPrevious: () -> Unit = {},
@@ -332,6 +334,8 @@ fun AodClockCanvas(
                     music = samsungMusic,
                     accentColor = accent,
                     isPreview = isPreview,
+                    allowContinuousAnimations = allowContinuousAnimations,
+                    compactUpdateIntervalMs = compactNowBarIntervalMs,
                     onPrevious = onMusicPrevious,
                     onPlayPause = onMusicPlayPause,
                     onNext = onMusicNext
@@ -377,6 +381,8 @@ private fun SamsungNowBar(
     music: SamsungMusicState,
     accentColor: Color,
     isPreview: Boolean,
+    allowContinuousAnimations: Boolean = true,
+    compactUpdateIntervalMs: Long = 5000L,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit
@@ -390,10 +396,11 @@ private fun SamsungNowBar(
         mutableLongStateOf(computeCurrentPositionMs(music))
     }
 
-    LaunchedEffect(music) {
+    LaunchedEffect(music, isExpanded, allowContinuousAnimations, compactUpdateIntervalMs) {
         livePositionMs = computeCurrentPositionMs(music)
+        val intervalMs = if (isExpanded && allowContinuousAnimations) 1000L else compactUpdateIntervalMs.coerceAtLeast(1000L)
         while (music.isPlaying && music.durationMs > 0L) {
-            delay(1000L)
+            delay(intervalMs)
             livePositionMs = computeCurrentPositionMs(music)
         }
     }
@@ -451,6 +458,7 @@ private fun SamsungNowBar(
                 )
                 NowBarEqualizer(
                     isPlaying = music.isPlaying,
+                    animate = music.isPlaying && allowContinuousAnimations,
                     tint = barTint,
                     height = 10.dp
                 )
@@ -528,6 +536,7 @@ private fun SamsungNowBar(
                                 )
                                 NowBarEqualizer(
                                     isPlaying = music.isPlaying,
+                                    animate = music.isPlaying && allowContinuousAnimations,
                                     tint = barTint,
                                     height = 11.dp
                                 )
@@ -640,6 +649,7 @@ private fun SamsungNowBar(
                         ) {
                             NowBarEqualizer(
                                 isPlaying = music.isPlaying,
+                                animate = music.isPlaying && allowContinuousAnimations,
                                 tint = barTint,
                                 height = 11.dp
                             )
@@ -859,22 +869,28 @@ private fun NowBarArtwork(
 @Composable
 private fun NowBarEqualizer(
     isPlaying: Boolean,
+    animate: Boolean = isPlaying,
     tint: Color,
     height: Dp
 ) {
-    if (!isPlaying) {
+    if (!isPlaying || !animate) {
+        val barHeights = if (isPlaying) {
+            listOf(0.48f, 0.85f, 0.62f)
+        } else {
+            listOf(0.35f, 0.55f, 0.35f)
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.Bottom,
             modifier = Modifier.height(height)
         ) {
-            listOf(0.35f, 0.55f, 0.35f).forEach { ratio ->
+            barHeights.forEach { ratio ->
                 Box(
                     modifier = Modifier
                         .width(2.dp)
                         .fillMaxHeight(ratio)
                         .clip(RoundedCornerShape(50))
-                        .background(tint.copy(alpha = 0.65f))
+                        .background(tint.copy(alpha = if (isPlaying) 0.90f else 0.65f))
                 )
             }
         }

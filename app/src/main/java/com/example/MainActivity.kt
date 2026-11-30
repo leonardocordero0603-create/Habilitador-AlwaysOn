@@ -316,6 +316,7 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
                             onBrightnessChange = viewModel::setBrightness,
                             onToggleBurnIn = viewModel::setBurnInProtection,
                             onTogglePocketMode = viewModel::setPocketModeEnabled,
+                            onToggleSmartPowerGuard = viewModel::setSmartPowerGuardEnabled,
                             onToggle24Hour = viewModel::setUse24HourFormat,
                             onToggleShowBattery = viewModel::setShowBattery,
                             onToggleShowDate = viewModel::setShowDate,
@@ -355,7 +356,8 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
                             onOpenPermissionsWizard = viewModel::openPermissionsWizard,
                             onRequestOptimizationStep = { step ->
                                 viewModel.requestOptimizationStep(step, launchPostNotificationsDialog)
-                            }
+                            },
+                            onToggleSmartPowerGuard = viewModel::setSmartPowerGuardEnabled
                         )
                     }
                 }

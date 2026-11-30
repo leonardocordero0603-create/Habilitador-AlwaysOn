@@ -534,6 +534,7 @@ data class AodPreferences(
     val autoAodOnScreenOff: Boolean = false,
     val autoAodOnlyCharging: Boolean = false,
     val pocketModeEnabled: Boolean = true,
+    val smartPowerGuardEnabled: Boolean = true,
     val showNotifications: Boolean = true,
     val showMusicControls: Boolean = true,
     val transitionStyle: AodTransitionStyle = AodTransitionStyle.ONE_UI_ZOOM,
@@ -575,7 +576,9 @@ data class SamsungDeviceStatus(
     val isBatteryUnrestricted: Boolean,
     val tier: DeviceCompatibilityTier,
     val batteryPercent: Int?,
-    val isCharging: Boolean
+    val isCharging: Boolean,
+    val batteryTemperatureC: Float? = null,
+    val isPowerSaveMode: Boolean = false
 ) {
     val isSamsungDevice: Boolean
         get() = manufacturer.equals("samsung", ignoreCase = true) ||

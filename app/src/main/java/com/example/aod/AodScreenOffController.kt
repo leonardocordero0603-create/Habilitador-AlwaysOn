@@ -53,7 +53,7 @@ object AodScreenOffController {
     private const val LOCK_SETTLE_DELAY_MS = 300L
     private const val POLL_INTERVAL_FAST_MS = 350L
     private const val POLL_INTERVAL_COARSE_MS = 1000L
-    private const val SHORT_WAIT_WAKELOCK_LIMIT_MS = 65_000L
+    private const val SHORT_WAIT_WAKELOCK_LIMIT_MS = 18_000L
     private const val MAX_ALARM_WAIT_MS = 35L * 60_000L
 
     private const val PREFS_BRIGHTNESS_BACKUP = "aod_brightness_backup"
@@ -482,6 +482,9 @@ object AodScreenOffController {
         if (onlyCharging && !isDeviceCharging(appContext)) {
             return
         }
+        if (!SmartPowerGovernor.shouldAllowAutoAod(appContext)) {
+            return
+        }
 
         val sessionId = startLockWaitSession(
             appContext = appContext,
@@ -509,6 +512,9 @@ object AodScreenOffController {
             return
         }
         if (AODDisplayActivity.isCurrentlyVisible || now - lastUnlockedAtMs < 1500L) {
+            return
+        }
+        if (!SmartPowerGovernor.shouldAllowAutoAod(appContext)) {
             return
         }
 
@@ -747,6 +753,9 @@ object AodScreenOffController {
         startedAutoCharging: Boolean,
         requireKeyguardLocked: Boolean
     ) {
+        if (!SmartPowerGovernor.shouldAllowAutoAod(appContext)) {
+            return
+        }
         val launchIntent = Intent(appContext, AODDisplayActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or

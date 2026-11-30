@@ -181,7 +181,8 @@ class SamsungAodManager(private val context: Context) {
                 else -> DeviceCompatibilityTier.ANDROID_UNIVERSAL
             }
 
-            val (batteryPercent, isCharging) = readBatterySnapshot()
+            val telemetry = SmartPowerGovernor.readTelemetry(context)
+            val isPowerSave = telemetry.isPowerSaveMode
 
             SamsungDeviceStatus(
                 manufacturer = manufacturer,
@@ -204,8 +205,10 @@ class SamsungAodManager(private val context: Context) {
                 autoServiceRunning = AodScreenOffController.isListening || AODAutoService.isRunning,
                 isBatteryUnrestricted = isBatteryUnrestricted(),
                 tier = tier,
-                batteryPercent = batteryPercent,
-                isCharging = isCharging
+                batteryPercent = telemetry.batteryPercent,
+                isCharging = telemetry.isCharging,
+                batteryTemperatureC = telemetry.batteryTempC,
+                isPowerSaveMode = isPowerSave
             )
         } catch (_: Throwable) {
             createInitialFallbackStatus()
@@ -718,32 +721,6 @@ class SamsungAodManager(private val context: Context) {
             Settings.Secure.getInt(context.contentResolver, key, -1)
         } catch (_: Exception) {
             -1
-        }
-    }
-
-    private fun readBatterySnapshot(): Pair<Int?, Boolean> {
-        return try {
-            val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-            val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-            val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-
-            val percent: Int? = if (level >= 0 && scale > 0) {
-                ((level * 100f) / scale).toInt().coerceIn(0, 100)
-            } else {
-                val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-                val prop = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-                if (prop in 0..100) prop else null
-            }
-
-            val charging = plugged > 0 ||
-                status == BatteryManager.BATTERY_STATUS_CHARGING ||
-                status == BatteryManager.BATTERY_STATUS_FULL
-
-            percent to charging
-        } catch (_: Throwable) {
-            null to false
         }
     }
 
