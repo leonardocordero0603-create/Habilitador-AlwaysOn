@@ -173,11 +173,27 @@ enum class AodBackgroundStyle(
     RADIAL_HALO("radial_halo", "Halo", "Aura tras el reloj"),
     EDGE_GLOW("edge_glow", "Marco Edge", "Bordes luminosos"),
     STARFIELD_MIST("starfield_mist", "Estelar", "Cielo OLED sutil"),
-    HORIZON_WAVE("horizon_wave", "Horizonte", "Onda inferior");
+    HORIZON_WAVE("horizon_wave", "Horizonte", "Onda inferior"),
+    WALLPAPER_MONO("wallpaper_mono", "Fondo B/N", "Tu foto en blanco y negro");
 
     companion object {
         fun fromId(id: String?): AodBackgroundStyle =
             entries.firstOrNull { it.id == id } ?: PURE_BLACK
+    }
+}
+
+enum class AodWallpaperFinish(
+    val id: String,
+    val title: String,
+    val subtitle: String
+) {
+    SOFT_DIM("soft_dim", "Tenue OLED", "Grises equilibrados de bajo consumo"),
+    HIGH_CONTRAST("high_contrast", "Noir Contraste", "Negros puros y luces nítidas"),
+    SILHOUETTE_DARK("silhouette_dark", "Silueta Oscura", "Contornos sutiles con máximo ahorro");
+
+    companion object {
+        fun fromId(id: String?): AodWallpaperFinish =
+            entries.firstOrNull { it.id == id } ?: HIGH_CONTRAST
     }
 }
 
@@ -431,6 +447,18 @@ enum class AodThemePreset(
         showSeconds = true,
         background = AodBackgroundStyle.TOP_AURORA,
         dateStyle = AodDateStyle.NUMERIC_TECH
+    ),
+    NOIR_WALLPAPER(
+        id = "noir_wallpaper",
+        title = "Noir B/N",
+        tag = "Fondo B/N",
+        category = AodThemeCategory.MINIMAL,
+        description = "Tu fondo de pantalla en blanco y negro de alto contraste OLED",
+        style = AodClockStyle.TYPOGRAPHIC_BOLD,
+        font = AodClockFont.ONE_UI_ROUNDED,
+        accent = AodAccentColor.PURE_WHITE,
+        background = AodBackgroundStyle.WALLPAPER_MONO,
+        dateStyle = AodDateStyle.COMPACT_PILL
     );
 
     fun matches(prefs: AodPreferences): Boolean =
@@ -479,6 +507,11 @@ data class AodPreferences(
     val showNotifications: Boolean = true,
     val showMusicControls: Boolean = true,
     val transitionStyle: AodTransitionStyle = AodTransitionStyle.ONE_UI_ZOOM,
+    val wallpaperImagePath: String = "",
+    val wallpaperIntensity: Float = 0.34f,
+    val wallpaperFinish: AodWallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST,
+    val wallpaperVignette: Boolean = true,
+    val wallpaperBlur: Boolean = false,
     val isProUnlocked: Boolean = false
 )
 

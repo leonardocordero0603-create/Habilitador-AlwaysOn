@@ -198,7 +198,13 @@ class AODDisplayActivity : ComponentActivity() {
                     AodPreferences(
                         brightnessLevel = preferencesRepository.getCachedBrightness(),
                         accentColor = preferencesRepository.getCachedAccentColor(),
-                        transitionStyle = preferencesRepository.getCachedTransitionStyle()
+                        backgroundStyle = preferencesRepository.getCachedBackgroundStyle(),
+                        transitionStyle = preferencesRepository.getCachedTransitionStyle(),
+                        wallpaperImagePath = preferencesRepository.getCachedWallpaperPath(),
+                        wallpaperIntensity = preferencesRepository.getCachedWallpaperIntensity(),
+                        wallpaperFinish = preferencesRepository.getCachedWallpaperFinish(),
+                        wallpaperVignette = preferencesRepository.getCachedWallpaperVignette(),
+                        wallpaperBlur = preferencesRepository.getCachedWallpaperBlur()
                     )
                 }
                 var entryReady by remember(transitionGeneration) { mutableStateOf(false) }
@@ -206,13 +212,23 @@ class AODDisplayActivity : ComponentActivity() {
                 val brightnessRampFraction = brightnessRampAnim.value.coerceIn(0f, 1f)
 
                 LaunchedEffect(transitionGeneration, loadedPrefs != null) {
-                    if (loadedPrefs == null) {
+                    val activePrefs = loadedPrefs
+                    if (activePrefs == null) {
                         entryReady = false
                         brightnessRampAnim.snapTo(0f)
                         return@LaunchedEffect
                     }
                     entryReady = false
                     brightnessRampAnim.snapTo(0f)
+
+                    if (activePrefs.backgroundStyle == com.example.model.AodBackgroundStyle.WALLPAPER_MONO &&
+                        activePrefs.wallpaperImagePath.isNotBlank()
+                    ) {
+                        WallpaperMonoProcessor.getOrLoadWallpaperBitmap(
+                            path = activePrefs.wallpaperImagePath,
+                            blurred = activePrefs.wallpaperBlur
+                        )
+                    }
 
                     val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
                     var waitedMs = 0L

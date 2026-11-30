@@ -17,6 +17,7 @@ import com.example.model.AodPreferences
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperFinish
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +53,11 @@ class AodPreferencesRepository(private val context: Context) {
         val SHOW_NOTIFICATIONS = booleanPreferencesKey("show_notifications")
         val SHOW_MUSIC_CONTROLS = booleanPreferencesKey("show_music_controls")
         val TRANSITION_STYLE = stringPreferencesKey("transition_style")
+        val WALLPAPER_IMAGE_PATH = stringPreferencesKey("wallpaper_image_path")
+        val WALLPAPER_INTENSITY = floatPreferencesKey("wallpaper_intensity")
+        val WALLPAPER_FINISH = stringPreferencesKey("wallpaper_finish")
+        val WALLPAPER_VIGNETTE = booleanPreferencesKey("wallpaper_vignette")
+        val WALLPAPER_BLUR = booleanPreferencesKey("wallpaper_blur")
         val IS_PRO_UNLOCKED = booleanPreferencesKey("is_pro_unlocked")
     }
 
@@ -74,7 +80,13 @@ class AodPreferencesRepository(private val context: Context) {
             val onlyCharging = prefs[Keys.AUTO_AOD_ONLY_CHARGING] ?: false
             val brightness = (prefs[Keys.BRIGHTNESS_LEVEL] ?: 0.14f).coerceIn(0.03f, 0.45f)
             val accentId = AodAccentColor.fromId(prefs[Keys.ACCENT_COLOR]).id
+            val backgroundStyle = AodBackgroundStyle.fromId(prefs[Keys.BACKGROUND_STYLE])
             val transitionId = AodTransitionStyle.fromId(prefs[Keys.TRANSITION_STYLE]).id
+            val wallpaperPath = prefs[Keys.WALLPAPER_IMAGE_PATH] ?: ""
+            val wallpaperIntensity = (prefs[Keys.WALLPAPER_INTENSITY] ?: 0.34f).coerceIn(0.10f, 0.75f)
+            val wallpaperFinish = AodWallpaperFinish.fromId(prefs[Keys.WALLPAPER_FINISH])
+            val wallpaperVignette = prefs[Keys.WALLPAPER_VIGNETTE] ?: true
+            val wallpaperBlur = prefs[Keys.WALLPAPER_BLUR] ?: false
             try {
                 val cache = quickCache
                 if (cache != null && (
@@ -82,7 +94,13 @@ class AodPreferencesRepository(private val context: Context) {
                             cache.getBoolean("auto_aod_only_charging", false) != onlyCharging ||
                             cache.getFloat("brightness_level", 0.14f) != brightness ||
                             cache.getString("accent_color", null) != accentId ||
-                            cache.getString("transition_style", null) != transitionId
+                            cache.getString("background_style", null) != backgroundStyle.id ||
+                            cache.getString("transition_style", null) != transitionId ||
+                            cache.getString("wallpaper_image_path", null) != wallpaperPath ||
+                            cache.getFloat("wallpaper_intensity", 0.34f) != wallpaperIntensity ||
+                            cache.getString("wallpaper_finish", null) != wallpaperFinish.id ||
+                            cache.getBoolean("wallpaper_vignette", true) != wallpaperVignette ||
+                            cache.getBoolean("wallpaper_blur", false) != wallpaperBlur
                         )
                 ) {
                     cache.edit()
@@ -90,7 +108,13 @@ class AodPreferencesRepository(private val context: Context) {
                         .putBoolean("auto_aod_only_charging", onlyCharging)
                         .putFloat("brightness_level", brightness)
                         .putString("accent_color", accentId)
+                        .putString("background_style", backgroundStyle.id)
                         .putString("transition_style", transitionId)
+                        .putString("wallpaper_image_path", wallpaperPath)
+                        .putFloat("wallpaper_intensity", wallpaperIntensity)
+                        .putString("wallpaper_finish", wallpaperFinish.id)
+                        .putBoolean("wallpaper_vignette", wallpaperVignette)
+                        .putBoolean("wallpaper_blur", wallpaperBlur)
                         .apply()
                 }
             } catch (_: Throwable) {
@@ -100,7 +124,7 @@ class AodPreferencesRepository(private val context: Context) {
             clockStyle = AodClockStyle.fromId(prefs[Keys.CLOCK_STYLE]),
             clockFont = AodClockFont.fromId(prefs[Keys.CLOCK_FONT]),
             accentColor = AodAccentColor.fromId(prefs[Keys.ACCENT_COLOR]),
-            backgroundStyle = AodBackgroundStyle.fromId(prefs[Keys.BACKGROUND_STYLE]),
+            backgroundStyle = backgroundStyle,
             dateStyle = AodDateStyle.fromId(prefs[Keys.DATE_STYLE]),
             verticalPosition = AodVerticalPosition.fromId(prefs[Keys.VERTICAL_POSITION]),
             neonGlowEnabled = prefs[Keys.NEON_GLOW_ENABLED] ?: false,
@@ -119,6 +143,11 @@ class AodPreferencesRepository(private val context: Context) {
             showNotifications = prefs[Keys.SHOW_NOTIFICATIONS] ?: true,
             showMusicControls = prefs[Keys.SHOW_MUSIC_CONTROLS] ?: true,
             transitionStyle = AodTransitionStyle.fromId(prefs[Keys.TRANSITION_STYLE]),
+            wallpaperImagePath = wallpaperPath,
+            wallpaperIntensity = wallpaperIntensity,
+            wallpaperFinish = wallpaperFinish,
+            wallpaperVignette = wallpaperVignette,
+            wallpaperBlur = wallpaperBlur,
             isProUnlocked = prefs[Keys.IS_PRO_UNLOCKED] ?: false
         )
     }.flowOn(Dispatchers.IO)
@@ -139,9 +168,33 @@ class AodPreferencesRepository(private val context: Context) {
         AodAccentColor.fromId(quickCache?.getString("accent_color", null))
     }.getOrDefault(AodAccentColor.CYAN_ICE)
 
+    fun getCachedBackgroundStyle(): AodBackgroundStyle = runCatching {
+        AodBackgroundStyle.fromId(quickCache?.getString("background_style", null))
+    }.getOrDefault(AodBackgroundStyle.PURE_BLACK)
+
     fun getCachedTransitionStyle(): AodTransitionStyle = runCatching {
         AodTransitionStyle.fromId(quickCache?.getString("transition_style", null))
     }.getOrDefault(AodTransitionStyle.ONE_UI_ZOOM)
+
+    fun getCachedWallpaperPath(): String = runCatching {
+        quickCache?.getString("wallpaper_image_path", "")
+    }.getOrNull().orEmpty()
+
+    fun getCachedWallpaperIntensity(): Float = runCatching {
+        quickCache?.getFloat("wallpaper_intensity", 0.34f)
+    }.getOrNull()?.coerceIn(0.10f, 0.75f) ?: 0.34f
+
+    fun getCachedWallpaperFinish(): AodWallpaperFinish = runCatching {
+        AodWallpaperFinish.fromId(quickCache?.getString("wallpaper_finish", null))
+    }.getOrDefault(AodWallpaperFinish.HIGH_CONTRAST)
+
+    fun getCachedWallpaperVignette(): Boolean = runCatching {
+        quickCache?.getBoolean("wallpaper_vignette", true)
+    }.getOrNull() ?: true
+
+    fun getCachedWallpaperBlur(): Boolean = runCatching {
+        quickCache?.getBoolean("wallpaper_blur", false)
+    }.getOrNull() ?: false
 
     suspend fun updateClockStyle(style: AodClockStyle) {
         context.aodDataStore.edit { it[Keys.CLOCK_STYLE] = style.id }
@@ -157,6 +210,7 @@ class AodPreferencesRepository(private val context: Context) {
     }
 
     suspend fun updateBackgroundStyle(style: AodBackgroundStyle) {
+        runCatching { quickCache?.edit()?.putString("background_style", style.id)?.apply() }
         context.aodDataStore.edit { it[Keys.BACKGROUND_STYLE] = style.id }
     }
 
@@ -173,7 +227,12 @@ class AodPreferencesRepository(private val context: Context) {
     }
 
     suspend fun applyThemePreset(preset: AodThemePreset) {
-        runCatching { quickCache?.edit()?.putString("accent_color", preset.accent.id)?.apply() }
+        runCatching {
+            quickCache?.edit()
+                ?.putString("accent_color", preset.accent.id)
+                ?.putString("background_style", preset.background.id)
+                ?.apply()
+        }
         context.aodDataStore.edit {
             it[Keys.CLOCK_STYLE] = preset.style.id
             it[Keys.CLOCK_FONT] = preset.font.id
@@ -252,6 +311,32 @@ class AodPreferencesRepository(private val context: Context) {
     suspend fun updateTransitionStyle(style: AodTransitionStyle) {
         runCatching { quickCache?.edit()?.putString("transition_style", style.id)?.apply() }
         context.aodDataStore.edit { it[Keys.TRANSITION_STYLE] = style.id }
+    }
+
+    suspend fun updateWallpaperImagePath(path: String) {
+        runCatching { quickCache?.edit()?.putString("wallpaper_image_path", path)?.apply() }
+        context.aodDataStore.edit { it[Keys.WALLPAPER_IMAGE_PATH] = path }
+    }
+
+    suspend fun updateWallpaperIntensity(intensity: Float) {
+        val clamped = intensity.coerceIn(0.10f, 0.75f)
+        runCatching { quickCache?.edit()?.putFloat("wallpaper_intensity", clamped)?.apply() }
+        context.aodDataStore.edit { it[Keys.WALLPAPER_INTENSITY] = clamped }
+    }
+
+    suspend fun updateWallpaperFinish(finish: AodWallpaperFinish) {
+        runCatching { quickCache?.edit()?.putString("wallpaper_finish", finish.id)?.apply() }
+        context.aodDataStore.edit { it[Keys.WALLPAPER_FINISH] = finish.id }
+    }
+
+    suspend fun updateWallpaperVignette(enabled: Boolean) {
+        runCatching { quickCache?.edit()?.putBoolean("wallpaper_vignette", enabled)?.apply() }
+        context.aodDataStore.edit { it[Keys.WALLPAPER_VIGNETTE] = enabled }
+    }
+
+    suspend fun updateWallpaperBlur(enabled: Boolean) {
+        runCatching { quickCache?.edit()?.putBoolean("wallpaper_blur", enabled)?.apply() }
+        context.aodDataStore.edit { it[Keys.WALLPAPER_BLUR] = enabled }
     }
 
     suspend fun updateProUnlocked(unlocked: Boolean) {

@@ -196,6 +196,13 @@ fun AodClockCanvas(
             verticalPosition = preferences.verticalPosition,
             isPreview = isPreview,
             contentAlpha = contentAlpha,
+            wallpaperImagePath = preferences.wallpaperImagePath,
+            wallpaperIntensity = preferences.wallpaperIntensity,
+            wallpaperFinish = preferences.wallpaperFinish,
+            wallpaperVignette = preferences.wallpaperVignette,
+            wallpaperBlur = preferences.wallpaperBlur,
+            burnInOffsetX = animatedX,
+            burnInOffsetY = animatedY,
             modifier = Modifier.fillMaxSize()
         )
 

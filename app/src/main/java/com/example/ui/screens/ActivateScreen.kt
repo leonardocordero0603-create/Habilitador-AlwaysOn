@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Palette
@@ -37,20 +38,24 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.ScreenLockPortrait
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,18 +66,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.aod.AodLiveThemeMiniPreview
+import com.example.aod.SamsungAodManager
 import com.example.model.AodAccentColor
 import com.example.model.AodThemePreset
 import com.example.ui.AodUiState
 import com.example.ui.components.ActionControlCard
 import com.example.ui.components.DeviceTelemetryHeroCard
+import com.example.ui.components.ShareAppBottomSheet
 import com.example.ui.components.ThemeGalleryBottomSheet
+import com.example.ui.components.copyUrlToClipboard
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.ElectricSapphire
@@ -100,13 +109,15 @@ fun ActivateScreen(
     onShowFeedback: (String) -> Unit,
     onShareApp: () -> Unit,
     onDismissQrDialog: () -> Unit,
-    onShareAppViaSystem: () -> Unit,
+    onShareAppViaSystem: (String, Boolean) -> Unit,
+    onOpenShareLink: (String) -> Unit = {},
     onApplyThemePreset: (AodThemePreset) -> Unit = {},
     onSelectAccentColor: (AodAccentColor) -> Unit = {},
     onCycleNextTheme: () -> Unit = {},
     onOpenStylesTab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val status = uiState.deviceStatus
     val prefs = uiState.preferences
     val activePreset = remember(prefs) { AodThemePreset.findMatching(prefs) }
@@ -122,62 +133,13 @@ fun ActivateScreen(
     }
 
     if (uiState.showQrDialog) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = onDismissQrDialog,
-            containerColor = OledSurfaceElevated,
-            title = {
-                Text(
-                    text = "Código QR para compartir",
-                    style = MaterialTheme.typography.titleLarge
-                )
+        ShareAppBottomSheet(
+            onShareViaSystem = onShareAppViaSystem,
+            onOpenLink = onOpenShareLink,
+            onCopyLink = {
+                onShowFeedback("Enlace copiado al portapapeles.")
             },
-            text = {
-                Column(
-                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Escanea este código con cualquier cámara para instalar Always On",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    Spacer(modifier = androidx.compose.ui.Modifier.height(16.dp))
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = androidx.compose.ui.Modifier.size(210.dp)
-                    ) {
-                        Box(
-                            modifier = androidx.compose.ui.Modifier
-                                .fillMaxSize()
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            com.example.ui.components.QrCodeCanvas(
-                                url = com.example.aod.SamsungAodManager.APP_SHARE_URL,
-                                modifier = androidx.compose.ui.Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = onShareAppViaSystem,
-                    modifier = androidx.compose.ui.Modifier.testTag("share_system_intent_button")
-                ) {
-                    Text("Compartir por WhatsApp / Redes")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismissQrDialog,
-                    modifier = androidx.compose.ui.Modifier.testTag("dismiss_qr_dialog")
-                ) {
-                    Text("Cerrar")
-                }
-            }
+            onDismiss = onDismissQrDialog
         )
     }
 
@@ -195,18 +157,47 @@ fun ActivateScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Column(modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Text(
-                        text = "Always On",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Activa tu reloj AMOLED en un toque",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Always On",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Activa tu reloj AMOLED en un toque",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        color = OledSurface,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, OledOutline),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        IconButton(
+                            onClick = onShareApp,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .minimumInteractiveComponentSize()
+                                .testTag("header_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "Compartir aplicación",
+                                tint = IceCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -788,15 +779,128 @@ fun ActivateScreen(
             }
 
             item {
-                ActionControlCard(
-                    title = "Compartir app por QR y Enlace",
-                    subtitle = "Muestra un código QR escaneable o comparte por WhatsApp y redes",
-                    icon = Icons.Filled.QrCode2,
-                    accentColor = IceCyan,
-                    trailingBadge = "QR y Enlace",
-                    onClick = onShareApp,
-                    tag = "share_app_button"
-                )
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(onClick = onShareApp),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = OledSurface),
+                    border = BorderStroke(1.dp, IceCyan.copy(alpha = 0.28f))
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(IceCyan.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Share,
+                                    contentDescription = null,
+                                    tint = IceCyan,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Compartir app y prueba abierta",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "Invita por WhatsApp, copia el enlace de Google Play o muestra el QR",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    onShareAppViaSystem(SamsungAodManager.PLAY_STORE_URL, false)
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ElectricSapphire,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("share_quick_system_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Compartir",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            FilledTonalButton(
+                                onClick = {
+                                    copyUrlToClipboard(context, SamsungAodManager.PLAY_STORE_URL)
+                                    onShowFeedback("Enlace de Google Play copiado al portapapeles.")
+                                },
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = OledSurfaceElevated,
+                                    contentColor = IceCyan
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("share_quick_copy_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "Copiar enlace",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Copiar", maxLines = 1)
+                            }
+
+                            OutlinedButton(
+                                onClick = onShareApp,
+                                border = BorderStroke(1.dp, OledOutline),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("share_app_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCode2,
+                                    contentDescription = "Mostrar código QR",
+                                    tint = IceCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("QR", color = IceCyan, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
 
             item {

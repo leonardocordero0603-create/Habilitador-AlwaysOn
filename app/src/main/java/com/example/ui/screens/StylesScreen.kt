@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,9 +34,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.BrightnessLow
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.SkipNext
@@ -39,6 +47,7 @@ import androidx.compose.material.icons.filled.SwipeVertical
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignCenter
 import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +57,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +69,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +89,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.aod.AodBackgroundThumbnail
 import com.example.aod.AodStyleThumbnail
 import com.example.aod.AodThemePresetThumbnail
@@ -89,6 +102,7 @@ import com.example.model.AodThemeCategory
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperFinish
 import com.example.ui.AodUiState
 import com.example.ui.components.PhoneMockupPreview
 import com.example.ui.components.ThemeGalleryBottomSheet
@@ -126,6 +140,13 @@ fun StylesScreen(
     onCustomLabelChange: (String) -> Unit,
     onLaunchPreviewFullscreen: () -> Unit,
     onCycleNextTheme: () -> Unit = {},
+    onImportWallpaperUri: (Uri) -> Unit = {},
+    onTryImportSystemWallpaper: (() -> Unit) -> Unit = {},
+    onClearWallpaper: () -> Unit = {},
+    onWallpaperIntensityChange: (Float) -> Unit = {},
+    onSelectWallpaperFinish: (AodWallpaperFinish) -> Unit = {},
+    onToggleWallpaperVignette: (Boolean) -> Unit = {},
+    onToggleWallpaperBlur: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val prefs = uiState.preferences
@@ -134,6 +155,19 @@ fun StylesScreen(
     var transitionReplayTrigger by remember { mutableIntStateOf(0) }
     var selectedThemeCategory by remember { mutableStateOf(AodThemeCategory.ALL) }
     var showThemeGallerySheet by remember { mutableStateOf(false) }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onImportWallpaperUri(uri)
+        }
+    }
+    val launchPhotoPicker: () -> Unit = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
 
     val activePreset = remember(prefs) { AodThemePreset.findMatching(prefs) }
     val filteredThemePresets = remember(selectedThemeCategory) {
@@ -452,7 +486,11 @@ fun StylesScreen(
                                                 .clip(RoundedCornerShape(14.dp))
                                                 .border(1.dp, OledOutlineSubtle, RoundedCornerShape(14.dp))
                                         ) {
-                                            AodThemePresetThumbnail(preset = preset)
+                                            AodThemePresetThumbnail(
+                                                preset = preset,
+                                                wallpaperImagePath = prefs.wallpaperImagePath,
+                                                wallpaperFinish = prefs.wallpaperFinish
+                                            )
                                             if (selected) {
                                                 Box(
                                                     modifier = Modifier
@@ -800,7 +838,12 @@ fun StylesScreen(
                                     ) {
                                         AodBackgroundThumbnail(
                                             backgroundStyle = bg,
-                                            accent = accent
+                                            accent = accent,
+                                            wallpaperImagePath = prefs.wallpaperImagePath,
+                                            wallpaperIntensity = prefs.wallpaperIntensity,
+                                            wallpaperFinish = prefs.wallpaperFinish,
+                                            wallpaperVignette = prefs.wallpaperVignette,
+                                            wallpaperBlur = prefs.wallpaperBlur
                                         )
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
@@ -813,6 +856,33 @@ fun StylesScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = prefs.backgroundStyle == AodBackgroundStyle.WALLPAPER_MONO
+                        ) {
+                            Column {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                HorizontalDivider(color = OledOutlineSubtle)
+                                Spacer(modifier = Modifier.height(14.dp))
+                                MonochromeWallpaperStudioSection(
+                                    wallpaperImagePath = prefs.wallpaperImagePath,
+                                    wallpaperIntensity = prefs.wallpaperIntensity,
+                                    wallpaperFinish = prefs.wallpaperFinish,
+                                    wallpaperVignette = prefs.wallpaperVignette,
+                                    wallpaperBlur = prefs.wallpaperBlur,
+                                    accent = prefs.accentColor.color,
+                                    onPickPhoto = launchPhotoPicker,
+                                    onTryImportSystemWallpaper = {
+                                        onTryImportSystemWallpaper(launchPhotoPicker)
+                                    },
+                                    onClearWallpaper = onClearWallpaper,
+                                    onIntensityChange = onWallpaperIntensityChange,
+                                    onSelectFinish = onSelectWallpaperFinish,
+                                    onToggleVignette = onToggleWallpaperVignette,
+                                    onToggleBlur = onToggleWallpaperBlur
+                                )
                             }
                         }
 
@@ -1213,3 +1283,231 @@ private fun AodSettingSwitchRow(
         )
     }
 }
+
+@Composable
+private fun MonochromeWallpaperStudioSection(
+    wallpaperImagePath: String,
+    wallpaperIntensity: Float,
+    wallpaperFinish: AodWallpaperFinish,
+    wallpaperVignette: Boolean,
+    wallpaperBlur: Boolean,
+    accent: Color,
+    onPickPhoto: () -> Unit,
+    onTryImportSystemWallpaper: () -> Unit,
+    onClearWallpaper: () -> Unit,
+    onIntensityChange: (Float) -> Unit,
+    onSelectFinish: (AodWallpaperFinish) -> Unit,
+    onToggleVignette: (Boolean) -> Unit,
+    onToggleBlur: (Boolean) -> Unit
+) {
+    val hasCustomPhoto = wallpaperImagePath.isNotBlank()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("monochrome_wallpaper_studio")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 52.dp, height = 74.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+            ) {
+                AodBackgroundThumbnail(
+                    backgroundStyle = AodBackgroundStyle.WALLPAPER_MONO,
+                    accent = accent,
+                    wallpaperImagePath = wallpaperImagePath,
+                    wallpaperIntensity = wallpaperIntensity.coerceAtLeast(0.45f),
+                    wallpaperFinish = wallpaperFinish,
+                    wallpaperVignette = wallpaperVignette,
+                    wallpaperBlur = wallpaperBlur
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Estudio de Fondo en Blanco y Negro",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (hasCustomPhoto) {
+                        "Imagen personalizada lista en escala de grises OLED"
+                    } else {
+                        "Mostrando silueta B/N OLED · elige tu fondo para personalizarlo"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (hasCustomPhoto) IceCyan else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (hasCustomPhoto) {
+                IconButton(
+                    onClick = onClearWallpaper,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("clear_wallpaper_photo_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.cd_clear_wallpaper_mono),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onPickPhoto,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ElectricSapphire,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("pick_wallpaper_photo_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (hasCustomPhoto) "Cambiar foto" else "Elegir foto",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = onTryImportSystemWallpaper,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, OledOutline),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag("import_system_wallpaper_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Wallpaper,
+                    contentDescription = null,
+                    tint = IceCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Usar fondo actual",
+                    color = IceCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.Contrast,
+                contentDescription = null,
+                tint = IceCyan,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Acabado monocromo OLED",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(AodWallpaperFinish.entries) { finish ->
+                val selected = wallpaperFinish == finish
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectFinish(finish) },
+                    label = { Text(finish.title) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = ElectricSapphire.copy(alpha = 0.25f),
+                        selectedLabelColor = IceCyan
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("wallpaper_finish_${finish.id}")
+                )
+            }
+        }
+        Text(
+            text = wallpaperFinish.subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        val intensityPct = (wallpaperIntensity * 100).roundToInt().coerceIn(10, 75)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Visibilidad del fondo B/N",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "$intensityPct%",
+                style = MaterialTheme.typography.labelLarge,
+                color = IceCyan
+            )
+        }
+        Slider(
+            value = wallpaperIntensity,
+            onValueChange = onIntensityChange,
+            valueRange = 0.10f..0.75f,
+            colors = SliderDefaults.colors(
+                thumbColor = IceCyan,
+                activeTrackColor = ElectricSapphire
+            ),
+            modifier = Modifier.testTag("wallpaper_intensity_slider")
+        )
+        Text(
+            text = "Menor porcentaje mantiene negros AMOLED profundos y mayor ahorro de batería.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+        AodSettingSwitchRow(
+            title = "Viñeta protectora tras el reloj",
+            subtitle = "Oscurece detrás de la hora y bordes para lectura perfecta",
+            checked = wallpaperVignette,
+            onCheckedChange = onToggleVignette,
+            tag = "wallpaper_vignette_switch"
+        )
+        HorizontalDivider(color = OledOutlineSubtle, modifier = Modifier.padding(vertical = 8.dp))
+        AodSettingSwitchRow(
+            title = "Desenfoque atmosférico",
+            subtitle = "Convierte la foto en textura B/N suave y minimalista",
+            checked = wallpaperBlur,
+            onCheckedChange = onToggleBlur,
+            tag = "wallpaper_blur_switch"
+        )
+    }
+}
+

@@ -73,7 +73,10 @@ class SamsungAodManager(private val context: Context) {
         const val KEY_AOD_START_TIME = "aod_mode_start_time"
         const val KEY_AOD_END_TIME = "aod_mode_end_time"
         const val KEY_DOZE_ALWAYS_ON = "doze_always_on"
-        const val APP_SHARE_URL = "https://ais-pre-jrxzfwmq343cdhxug3bhs7-537917905441.us-west2.run.app"
+        const val APP_PACKAGE_ID = "com.aistudio.alwayson.kxpqzm"
+        const val OPEN_TESTING_URL = "https://play.google.com/apps/testing/$APP_PACKAGE_ID"
+        const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=$APP_PACKAGE_ID"
+        const val APP_SHARE_URL = PLAY_STORE_URL
     }
 
     fun createInitialFallbackStatus(): SamsungDeviceStatus {
@@ -549,21 +552,44 @@ class SamsungAodManager(private val context: Context) {
         }
     }
 
-    fun shareApp() {
+    fun shareApp(
+        shareUrl: String = APP_SHARE_URL,
+        isOpenTesting: Boolean = (shareUrl == OPEN_TESTING_URL)
+    ) {
         try {
-            val shareText = "¡Hola! Te recomiendo «Always On», una app excelente para tener Always On Display estilo Samsung en cualquier pantalla AMOLED con relojes personalizados, Now Bar de música y ahorro inteligente de batería. Pruébala: $APP_SHARE_URL"
+            val shareText = if (isOpenTesting) {
+                "¡Hola! Te invito a probar «AlwaysOn Enabler» en su prueba abierta de Google Play: " +
+                    "personaliza tu pantalla Always On AMOLED estilo Samsung con relojes, temas y ahorro inteligente de batería. " +
+                    "Únete como tester aquí: $shareUrl"
+            } else {
+                "¡Hola! Te recomiendo «AlwaysOn Enabler» en Google Play para tener Always On Display AMOLED " +
+                    "estilo Samsung con relojes personalizados, Now Bar de música y ahorro inteligente de batería. " +
+                    "Descárgala aquí: $shareUrl"
+            }
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "Always On Display AMOLED")
+                putExtra(Intent.EXTRA_SUBJECT, "AlwaysOn Enabler — Prueba en Google Play")
                 putExtra(Intent.EXTRA_TEXT, shareText)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            val chooser = Intent.createChooser(intent, "Compartir Always On").apply {
+            val chooser = Intent.createChooser(intent, "Compartir AlwaysOn Enabler").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
         } catch (_: Exception) {
             // Ignored if activity context unavailable
+        }
+    }
+
+    fun openShareUrl(url: String = APP_SHARE_URL): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

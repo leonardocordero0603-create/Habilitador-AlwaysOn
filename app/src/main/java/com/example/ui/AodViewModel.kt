@@ -1,12 +1,15 @@
 package com.example.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aod.AodLiveStateHolder
 import com.example.aod.AodScreenOffController
 import com.example.aod.OptimizationSummary
 import com.example.aod.SamsungAodManager
+import com.example.aod.WallpaperImportResult
+import com.example.aod.WallpaperMonoProcessor
 import com.example.data.AodPreferencesRepository
 import com.example.model.AodAccentColor
 import com.example.model.AodActionResult
@@ -17,8 +20,10 @@ import com.example.model.AodPreferences
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperFinish
 import com.example.model.SamsungDeviceStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -320,9 +325,18 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
         _showQrDialog.value = false
     }
 
-    fun shareAppViaSystem() {
+    fun shareAppViaSystem(
+        url: String = SamsungAodManager.APP_SHARE_URL,
+        isOpenTesting: Boolean = (url == SamsungAodManager.OPEN_TESTING_URL)
+    ) {
         _showQrDialog.value = false
-        aodManager.shareApp()
+        aodManager.shareApp(shareUrl = url, isOpenTesting = isOpenTesting)
+    }
+
+    fun openShareUrl(url: String = SamsungAodManager.APP_SHARE_URL) {
+        if (!aodManager.openShareUrl(url)) {
+            _feedbackMessage.value = "No se pudo abrir el enlace en este dispositivo."
+        }
     }
 
     fun showFeedback(message: String) {
@@ -416,6 +430,69 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setTransitionStyle(style: AodTransitionStyle) {
         viewModelScope.launch { prefsRepo.updateTransitionStyle(style) }
+    }
+
+    fun importWallpaperFromUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            when (val result = WallpaperMonoProcessor.importFromUri(getApplication(), uri)) {
+                is WallpaperImportResult.Imported -> {
+                    prefsRepo.updateWallpaperImagePath(result.filePath)
+                    prefsRepo.updateBackgroundStyle(AodBackgroundStyle.WALLPAPER_MONO)
+                    _feedbackMessage.value = "Fondo aplicado en blanco y negro OLED."
+                }
+                WallpaperImportResult.RequiresPickerFallback -> {
+                    _feedbackMessage.value = "Selecciona una imagen compatible desde tu galería."
+                }
+                is WallpaperImportResult.Failed -> {
+                    _feedbackMessage.value = result.reason
+                }
+            }
+        }
+    }
+
+    fun tryImportSystemWallpaper(onRequiresPickerFallback: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            when (val result = WallpaperMonoProcessor.tryImportSystemWallpaper(getApplication())) {
+                is WallpaperImportResult.Imported -> {
+                    prefsRepo.updateWallpaperImagePath(result.filePath)
+                    prefsRepo.updateBackgroundStyle(AodBackgroundStyle.WALLPAPER_MONO)
+                    _feedbackMessage.value = "Tu fondo de pantalla actual se adaptó a blanco y negro."
+                }
+                WallpaperImportResult.RequiresPickerFallback -> {
+                    _feedbackMessage.value = "Android protege el fondo actual: selecciona tu imagen en el selector seguro."
+                    withContext(Dispatchers.Main) {
+                        onRequiresPickerFallback()
+                    }
+                }
+                is WallpaperImportResult.Failed -> {
+                    _feedbackMessage.value = result.reason
+                }
+            }
+        }
+    }
+
+    fun clearWallpaperImage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            WallpaperMonoProcessor.deleteWallpaperFiles(getApplication())
+            prefsRepo.updateWallpaperImagePath("")
+            _feedbackMessage.value = "Imagen personalizada quitada. Mostrando silueta B/N OLED."
+        }
+    }
+
+    fun setWallpaperIntensity(intensity: Float) {
+        viewModelScope.launch { prefsRepo.updateWallpaperIntensity(intensity) }
+    }
+
+    fun setWallpaperFinish(finish: AodWallpaperFinish) {
+        viewModelScope.launch { prefsRepo.updateWallpaperFinish(finish) }
+    }
+
+    fun setWallpaperVignette(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateWallpaperVignette(enabled) }
+    }
+
+    fun setWallpaperBlur(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.updateWallpaperBlur(enabled) }
     }
 
     fun setCustomLabel(label: String) {

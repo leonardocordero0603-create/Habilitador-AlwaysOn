@@ -20,6 +20,7 @@ import com.example.model.AodThemeCategory
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperFinish
 import com.example.ui.components.QrCodeEncoder
 import com.example.ui.components.ThemeGalleryBottomSheet
 import kotlinx.coroutines.flow.first
@@ -153,9 +154,10 @@ class ExampleRobolectricTest {
         assertEquals(18, AodClockStyle.entries.size)
         assertEquals(6, AodClockFont.entries.size)
         assertEquals(16, AodAccentColor.entries.size)
-        assertEquals(12, AodThemePreset.entries.size)
+        assertEquals(13, AodThemePreset.entries.size)
         assertEquals(5, AodTransitionStyle.entries.size)
-        assertEquals(6, AodBackgroundStyle.entries.size)
+        assertEquals(7, AodBackgroundStyle.entries.size)
+        assertEquals(3, AodWallpaperFinish.entries.size)
         assertEquals(5, AodDateStyle.entries.size)
         assertEquals(3, AodVerticalPosition.entries.size)
         assertEquals(AodClockStyle.TYPOGRAPHIC_BOLD, AodClockStyle.fromId("typographic_bold"))
@@ -175,6 +177,8 @@ class ExampleRobolectricTest {
         assertEquals(AodAccentColor.ROSE_GOLD, AodAccentColor.fromId("rose_gold"))
         assertEquals(AodBackgroundStyle.EDGE_GLOW, AodBackgroundStyle.fromId("edge_glow"))
         assertEquals(AodBackgroundStyle.STARFIELD_MIST, AodBackgroundStyle.fromId("starfield_mist"))
+        assertEquals(AodBackgroundStyle.WALLPAPER_MONO, AodBackgroundStyle.fromId("wallpaper_mono"))
+        assertEquals(AodWallpaperFinish.SILHOUETTE_DARK, AodWallpaperFinish.fromId("silhouette_dark"))
         assertEquals(AodDateStyle.COMPACT_PILL, AodDateStyle.fromId("compact_pill"))
         assertEquals(AodDateStyle.WEEK_PROGRESS, AodDateStyle.fromId("week_progress"))
         assertEquals(AodVerticalPosition.CENTER, AodVerticalPosition.fromId("center"))
@@ -364,6 +368,44 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `share app bottom sheet switches open testing and play store links cleanly`() {
+        assertTrue(SamsungAodManager.OPEN_TESTING_URL.startsWith("https://play.google.com/apps/testing/"))
+        assertTrue(SamsungAodManager.PLAY_STORE_URL.startsWith("https://play.google.com/store/apps/details?id="))
+        assertEquals(37, QrCodeEncoder.encode(SamsungAodManager.PLAY_STORE_URL).size)
+
+        var sharedUrl: String? = null
+        var sharedOpenTesting: Boolean? = null
+        var copiedUrl: String? = null
+
+        composeTestRule.setContent {
+            com.example.ui.theme.AlwaysOnTheme(darkTheme = true) {
+                com.example.ui.components.ShareAppBottomSheet(
+                    onShareViaSystem = { url, isTesting ->
+                        sharedUrl = url
+                        sharedOpenTesting = isTesting
+                    },
+                    onOpenLink = {},
+                    onCopyLink = { copiedUrl = it },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("copy_share_link_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(SamsungAodManager.PLAY_STORE_URL, copiedUrl)
+
+        composeTestRule.onNodeWithTag("share_mode_open_testing").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("share_system_intent_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(SamsungAodManager.OPEN_TESTING_URL, sharedUrl)
+        assertEquals(true, sharedOpenTesting)
+    }
+
+    @Test
     fun `charging detection recognizes plugged usb even when status is not charging`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // Remove any sticky battery broadcast
@@ -432,5 +474,67 @@ class ExampleRobolectricTest {
             context,
             android.content.Intent(android.content.Intent.ACTION_BOOT_COMPLETED)
         )
+    }
+
+    @Test
+    fun `monochrome wallpaper preferences persist and render in styles studio`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = com.example.data.AodPreferencesRepository(context)
+        kotlinx.coroutines.runBlocking {
+            repo.updateBackgroundStyle(AodBackgroundStyle.WALLPAPER_MONO)
+            repo.updateWallpaperFinish(AodWallpaperFinish.SILHOUETTE_DARK)
+            repo.updateWallpaperIntensity(0.52f)
+            repo.updateWallpaperVignette(false)
+            repo.updateWallpaperBlur(true)
+            val saved = repo.preferencesFlow.first()
+            assertEquals(AodBackgroundStyle.WALLPAPER_MONO, saved.backgroundStyle)
+            assertEquals(AodWallpaperFinish.SILHOUETTE_DARK, saved.wallpaperFinish)
+            assertEquals(0.52f, saved.wallpaperIntensity, 0.001f)
+            assertFalse(saved.wallpaperVignette)
+            assertTrue(saved.wallpaperBlur)
+        }
+
+        var selectedFinish: AodWallpaperFinish? = null
+        composeTestRule.setContent {
+            com.example.ui.theme.AlwaysOnTheme(darkTheme = true) {
+                val state = com.example.ui.AodUiState(
+                    deviceStatus = SamsungAodManager(context).createInitialFallbackStatus(),
+                    preferences = AodPreferences(
+                        backgroundStyle = AodBackgroundStyle.WALLPAPER_MONO,
+                        wallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST
+                    )
+                )
+                com.example.ui.screens.StylesScreen(
+                    uiState = state,
+                    onApplyThemePreset = {},
+                    onSelectClockStyle = {},
+                    onSelectClockFont = {},
+                    onSelectAccentColor = {},
+                    onSelectBackgroundStyle = {},
+                    onSelectDateStyle = {},
+                    onSelectVerticalPosition = {},
+                    onToggleNeonGlow = {},
+                    onClockScaleChange = {},
+                    onToggleAlignLeft = {},
+                    onBrightnessChange = {},
+                    onToggleBurnIn = {},
+                    onTogglePocketMode = {},
+                    onToggle24Hour = {},
+                    onToggleShowBattery = {},
+                    onToggleShowDate = {},
+                    onToggleShowSeconds = {},
+                    onToggleShowNotifications = {},
+                    onToggleShowMusicControls = {},
+                    onSelectTransitionStyle = {},
+                    onCustomLabelChange = {},
+                    onLaunchPreviewFullscreen = {},
+                    onSelectWallpaperFinish = { selectedFinish = it }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("wallpaper_finish_silhouette_dark").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(AodWallpaperFinish.SILHOUETTE_DARK, selectedFinish)
     }
 }

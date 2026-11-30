@@ -18,4 +18,6 @@
     <string name="cd_music_next">Siguiente canción en el reproductor</string>
     <string name="cd_music_expand">Expandir barra Now Bar del reproductor</string>
     <string name="cd_music_collapse">Contraer barra Now Bar del reproductor</string>
+    <string name="cd_wallpaper_mono_preview">Vista previa del fondo de pantalla en blanco y negro</string>
+    <string name="cd_clear_wallpaper_mono">Quitar fondo en blanco y negro personalizado</string>
 </resources>

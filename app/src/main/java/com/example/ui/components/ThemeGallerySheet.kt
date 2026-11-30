@@ -195,7 +195,11 @@ fun ThemeGalleryBottomSheet(
                                     .clip(RoundedCornerShape(14.dp))
                                     .border(1.dp, OledOutlineSubtle, RoundedCornerShape(14.dp))
                             ) {
-                                AodThemePresetThumbnail(preset = preset)
+                                AodThemePresetThumbnail(
+                                    preset = preset,
+                                    wallpaperImagePath = preferences.wallpaperImagePath,
+                                    wallpaperFinish = preferences.wallpaperFinish
+                                )
                                 if (isSelected) {
                                     Box(
                                         modifier = Modifier

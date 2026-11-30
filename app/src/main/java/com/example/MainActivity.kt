@@ -262,6 +262,7 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
                             onShareApp = viewModel::shareApp,
                             onDismissQrDialog = viewModel::dismissQrDialog,
                             onShareAppViaSystem = viewModel::shareAppViaSystem,
+                            onOpenShareLink = viewModel::openShareUrl,
                             onShowFeedback = viewModel::showFeedback,
                             onApplyThemePreset = viewModel::applyThemePreset,
                             onSelectAccentColor = viewModel::setAccentColor,
@@ -294,7 +295,14 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
                             onSelectTransitionStyle = viewModel::setTransitionStyle,
                             onCustomLabelChange = viewModel::setCustomLabel,
                             onLaunchPreviewFullscreen = viewModel::launchUniversalAod,
-                            onCycleNextTheme = viewModel::cycleNextThemePreset
+                            onCycleNextTheme = viewModel::cycleNextThemePreset,
+                            onImportWallpaperUri = viewModel::importWallpaperFromUri,
+                            onTryImportSystemWallpaper = viewModel::tryImportSystemWallpaper,
+                            onClearWallpaper = viewModel::clearWallpaperImage,
+                            onWallpaperIntensityChange = viewModel::setWallpaperIntensity,
+                            onSelectWallpaperFinish = viewModel::setWallpaperFinish,
+                            onToggleWallpaperVignette = viewModel::setWallpaperVignette,
+                            onToggleWallpaperBlur = viewModel::setWallpaperBlur
                         )
                     }
                     composable(ROUTE_COMPATIBILITY) {
