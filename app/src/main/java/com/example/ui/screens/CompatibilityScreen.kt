@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.aod.OptimizationStep
 import com.example.ui.AodUiState
 import com.example.ui.components.ActionControlCard
 import com.example.ui.theme.AmberWarning
@@ -74,6 +75,8 @@ fun CompatibilityScreen(
     onOpenNotificationListenerSettings: () -> Unit,
     onOpenAppBatterySettings: () -> Unit,
     onRunNextOptimization: () -> Unit,
+    onOpenPermissionsWizard: () -> Unit = {},
+    onRequestOptimizationStep: (OptimizationStep) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val status = uiState.deviceStatus
@@ -235,6 +238,16 @@ fun CompatibilityScreen(
                             ) {
                                 Text("Optimizar ahora (${nextStep.actionLabel})")
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = onOpenPermissionsWizard,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("compat_open_permissions_wizard_button")
+                            ) {
+                                Text("Abrir asistente completo paso a paso", color = IceCyan)
+                            }
                         }
                     }
                 }
@@ -370,6 +383,13 @@ fun CompatibilityScreen(
                             granted = status.hasOverlayPermission,
                             onFixClick = onOpenOverlayPermissionSettings,
                             tag = "compat_open_overlay_button"
+                        )
+                        HorizontalDivider(color = OledOutlineSubtle, modifier = Modifier.padding(vertical = 8.dp))
+                        FriendlyPermissionRow(
+                            name = "Permiso de notificaciones",
+                            granted = status.hasPostNotificationsPermission,
+                            onFixClick = { onRequestOptimizationStep(OptimizationStep.POST_NOTIFICATIONS) },
+                            tag = "compat_open_post_notifications_button"
                         )
                         HorizontalDivider(color = OledOutlineSubtle, modifier = Modifier.padding(vertical = 8.dp))
                         FriendlyPermissionRow(

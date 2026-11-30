@@ -25,33 +25,52 @@ import com.example.model.DeviceCompatibilityTier
 import com.example.model.SamsungDeviceStatus
 
 enum class OptimizationStep(
+    val shortTitle: String,
     val title: String,
     val description: String,
+    val howToEnable: String,
     val actionLabel: String
 ) {
     OVERLAY(
+        shortTitle = "Aparecer encima",
         title = "Mostrar reloj al apagar la pantalla",
-        description = "Permite abrir Always On automáticamente al bloquear.",
+        description = "Es clave para que Always On se abra automáticamente al instante de bloquear tu teléfono.",
+        howToEnable = "Busca «Always On» en la lista y activa el interruptor.",
+        actionLabel = "Permitir"
+    ),
+    POST_NOTIFICATIONS(
+        shortTitle = "Notificaciones",
+        title = "Permiso de notificaciones",
+        description = "Android 13+ lo necesita para mantener activo el motor de Always On sin bloqueos del sistema.",
+        howToEnable = "Pulsa «Permitir» en el diálogo del sistema.",
         actionLabel = "Permitir"
     ),
     NOTIFICATION_LISTENER(
-        title = "Modo silencioso, notificaciones y reproductor",
-        description = "Mantiene Always On activo sin notificación molesta, muestra iconos y controla el reproductor multimedia.",
+        shortTitle = "Acceso a avisos",
+        title = "Modo silencioso, iconos y Samsung Music",
+        description = "Elimina la notificación fija molesta, muestra iconos reales de tus apps y activa la Now Bar musical.",
+        howToEnable = "Elige «Always On» y activa «Permitir acceso a notificaciones».",
         actionLabel = "Permitir"
     ),
     FULL_SCREEN_INTENT(
+        shortTitle = "Pantalla completa",
         title = "Mostrar sobre la pantalla de bloqueo",
-        description = "Evita que el bloqueo del sistema tape el reloj.",
+        description = "Evita que el bloqueo nativo de Android 14+ cubra o interrumpa tu reloj Always On.",
+        howToEnable = "Activa «Notificaciones en pantalla completa».",
         actionLabel = "Permitir"
     ),
     UNRESTRICTED_BATTERY(
+        shortTitle = "Batería sin límites",
         title = "Batería sin restricciones",
-        description = "Evita que el sistema detenga Always On tras unos minutos.",
+        description = "Impide que Samsung o Android cierren Always On tras unos minutos con la pantalla apagada.",
+        howToEnable = "Toca «Batería» y selecciona «No restringido».",
         actionLabel = "Configurar"
     ),
     WRITE_SETTINGS(
+        shortTitle = "Ajustes pantalla",
         title = "Sincronizar ajustes de pantalla del sistema",
-        description = "Permite aplicar brillo y opciones nativas automáticamente.",
+        description = "Permite regular automáticamente el brillo ideal de Always On y opciones nativas.",
+        howToEnable = "Activa «Permitir modificar ajustes del sistema».",
         actionLabel = "Permitir"
     )
 }
@@ -59,9 +78,13 @@ enum class OptimizationStep(
 data class OptimizationSummary(
     val completedSteps: Int,
     val totalSteps: Int,
-    val nextPendingStep: OptimizationStep?
+    val nextPendingStep: OptimizationStep?,
+    val stepStatuses: List<Pair<OptimizationStep, Boolean>> = emptyList()
 ) {
     val isFullyOptimized: Boolean get() = nextPendingStep == null
+    val pendingStepsCount: Int get() = (totalSteps - completedSteps).coerceAtLeast(0)
+    val completionPercent: Int
+        get() = if (totalSteps <= 0) 100 else ((completedSteps * 100f) / totalSteps).toInt().coerceIn(0, 100)
 }
 
 class SamsungAodManager(private val context: Context) {
@@ -242,6 +265,7 @@ class SamsungAodManager(private val context: Context) {
     fun evaluateOptimizations(status: SamsungDeviceStatus): OptimizationSummary {
         val checks = listOf(
             OptimizationStep.OVERLAY to status.hasOverlayPermission,
+            OptimizationStep.POST_NOTIFICATIONS to status.hasPostNotificationsPermission,
             OptimizationStep.NOTIFICATION_LISTENER to status.hasNotificationListenerPermission,
             OptimizationStep.FULL_SCREEN_INTENT to status.hasFullScreenIntentPermission,
             OptimizationStep.UNRESTRICTED_BATTERY to status.isBatteryUnrestricted,
@@ -252,17 +276,40 @@ class SamsungAodManager(private val context: Context) {
         return OptimizationSummary(
             completedSteps = completed,
             totalSteps = checks.size,
-            nextPendingStep = next
+            nextPendingStep = next,
+            stepStatuses = checks
         )
     }
 
     fun openOptimizationStep(step: OptimizationStep): Boolean {
         return when (step) {
             OptimizationStep.OVERLAY -> openOverlayPermissionSettings()
+            OptimizationStep.POST_NOTIFICATIONS -> openAppNotificationSettings()
             OptimizationStep.NOTIFICATION_LISTENER -> openNotificationListenerSettings()
             OptimizationStep.FULL_SCREEN_INTENT -> openFullScreenIntentSettings()
             OptimizationStep.UNRESTRICTED_BATTERY -> openAppBatterySettings()
             OptimizationStep.WRITE_SETTINGS -> openWriteSettingsPermission()
+        }
+    }
+
+    fun openAppNotificationSettings(): Boolean {
+        return try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                }
+            } else {
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}")
+                )
+            }.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            openAppBatterySettings()
         }
     }
 

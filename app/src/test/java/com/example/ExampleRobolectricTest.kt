@@ -334,8 +334,8 @@ class ExampleRobolectricTest {
         val status = manager.inspectDeviceStatus()
         val summary = manager.evaluateOptimizations(status)
 
-        assertEquals(5, summary.totalSteps)
-        assertTrue(summary.completedSteps in 0..5)
+        assertEquals(6, summary.totalSteps)
+        assertTrue(summary.completedSteps in 0..6)
         manager.applyMaximumPerformanceOptimizations(enableAod = true, tapToShow = false)
 
         val prefs = AodPreferences()
@@ -536,5 +536,43 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("wallpaper_finish_silhouette_dark").performClick()
         composeTestRule.waitForIdle()
         assertEquals(AodWallpaperFinish.SILHOUETTE_DARK, selectedFinish)
+    }
+
+    @Test
+    fun `permissions wizard sheet and persistent reminder card guide through pending permissions`() {
+        val summary = com.example.aod.OptimizationSummary(
+            completedSteps = 2,
+            totalSteps = 6,
+            nextPendingStep = com.example.aod.OptimizationStep.NOTIFICATION_LISTENER,
+            stepStatuses = listOf(
+                com.example.aod.OptimizationStep.OVERLAY to true,
+                com.example.aod.OptimizationStep.POST_NOTIFICATIONS to true,
+                com.example.aod.OptimizationStep.NOTIFICATION_LISTENER to false,
+                com.example.aod.OptimizationStep.FULL_SCREEN_INTENT to false,
+                com.example.aod.OptimizationStep.UNRESTRICTED_BATTERY to false,
+                com.example.aod.OptimizationStep.WRITE_SETTINGS to false
+            )
+        )
+        var requestedStep: com.example.aod.OptimizationStep? = null
+        var dismissed = false
+
+        composeTestRule.setContent {
+            com.example.ui.theme.AlwaysOnTheme(darkTheme = true) {
+                com.example.ui.components.PermissionsWizardBottomSheet(
+                    optimizationSummary = summary,
+                    onRequestStep = { requestedStep = it },
+                    onDismiss = { dismissed = true }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("wizard_grant_current_step_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(com.example.aod.OptimizationStep.NOTIFICATION_LISTENER, requestedStep)
+
+        composeTestRule.onNodeWithTag("wizard_remind_later_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(dismissed)
     }
 }

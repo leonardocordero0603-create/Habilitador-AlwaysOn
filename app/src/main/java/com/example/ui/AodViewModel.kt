@@ -2,10 +2,12 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aod.AodLiveStateHolder
 import com.example.aod.AodScreenOffController
+import com.example.aod.OptimizationStep
 import com.example.aod.OptimizationSummary
 import com.example.aod.SamsungAodManager
 import com.example.aod.WallpaperImportResult
@@ -37,12 +39,13 @@ import kotlinx.coroutines.launch
 data class AodUiState(
     val deviceStatus: SamsungDeviceStatus,
     val preferences: AodPreferences = AodPreferences(),
-    val optimizationSummary: OptimizationSummary = OptimizationSummary(0, 5, null),
+    val optimizationSummary: OptimizationSummary = OptimizationSummary(0, 6, null),
     val feedbackMessage: String? = null,
     val showWriteSettingsDialog: Boolean = false,
     val adbGrantCommand: String = "",
     val adbEnableCommand: String = "",
-    val showQrDialog: Boolean = false
+    val showQrDialog: Boolean = false,
+    val showPermissionsWizard: Boolean = false
 )
 
 class AodViewModel(application: Application) : AndroidViewModel(application) {
@@ -54,6 +57,10 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     private val _showWriteSettingsDialog = MutableStateFlow(false)
     private val _showQrDialog = MutableStateFlow(false)
+    private val _showPermissionsWizard = MutableStateFlow(false)
+    private var hasAutoPromptedPermissions = false
+    private var lastObservedCompletedSteps = -1
+    private var postNotificationPromptAttempts = 0
     private var refreshJob: Job? = null
 
     val uiState: StateFlow<AodUiState> = combine(
@@ -77,6 +84,8 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
         } catch (_: Throwable) {
             AodUiState(deviceStatus = status, preferences = prefs)
         }
+    }.combine(_showPermissionsWizard) { state, showWizard ->
+        state.copy(showPermissionsWizard = showWizard)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -128,18 +137,66 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
                 if (current.hasNotificationListenerPermission) {
                     AodLiveStateHolder.refreshMediaSessions(getApplication())
                 }
-                if (current.autoServiceRunning || uiState.value.preferences.autoAodOnScreenOff) {
+                val resolved = if (current.autoServiceRunning || uiState.value.preferences.autoAodOnScreenOff) {
                     val changed = aodManager.applyMaximumPerformanceOptimizations(
                         enableAod = true,
                         tapToShow = false
                     )
-                    _deviceStatus.value = if (changed) {
-                        aodManager.inspectDeviceStatus()
-                    } else {
-                        current
-                    }
+                    if (changed) aodManager.inspectDeviceStatus() else current
                 } else {
-                    _deviceStatus.value = current
+                    current
+                }
+                _deviceStatus.value = resolved
+
+                val summary = aodManager.evaluateOptimizations(resolved)
+                if (!hasAutoPromptedPermissions) {
+                    hasAutoPromptedPermissions = true
+                    lastObservedCompletedSteps = summary.completedSteps
+                    if (!summary.isFullyOptimized) {
+                        _showPermissionsWizard.value = true
+                    }
+                } else if (lastObservedCompletedSteps in 0 until summary.completedSteps) {
+                    _feedbackMessage.value = if (summary.isFullyOptimized) {
+                        "¡Excelente! Todos los permisos están concedidos al 100%."
+                    } else {
+                        "¡Paso completado! Solo faltan ${summary.pendingStepsCount} accesos para el 100%."
+                    }
+                }
+                lastObservedCompletedSteps = summary.completedSteps
+            } catch (_: Throwable) {
+                // Safe fallback
+            }
+        }
+    }
+
+    fun openPermissionsWizard() {
+        _showPermissionsWizard.value = true
+    }
+
+    fun dismissPermissionsWizard() {
+        _showPermissionsWizard.value = false
+    }
+
+    fun requestOptimizationStep(
+        step: OptimizationStep,
+        onLaunchPostNotificationsDialog: () -> Unit = {}
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (step == OptimizationStep.POST_NOTIFICATIONS &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
+                    if (postNotificationPromptAttempts < 1) {
+                        postNotificationPromptAttempts += 1
+                        withContext(Dispatchers.Main) {
+                            onLaunchPostNotificationsDialog()
+                        }
+                        return@launch
+                    }
+                }
+                val opened = aodManager.openOptimizationStep(step)
+                if (!opened) {
+                    _feedbackMessage.value = "Abre los ajustes de la app para activar: ${step.title}."
                 }
             } catch (_: Throwable) {
                 // Safe fallback
@@ -147,7 +204,16 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun runNextOptimizationStep() {
+    fun onPostNotificationsPermissionResult(granted: Boolean) {
+        if (granted) {
+            _feedbackMessage.value = "¡Notificaciones activadas! Sigamos con el siguiente paso."
+        } else {
+            _feedbackMessage.value = "Sin notificaciones Android puede pausar Always On; puedes activarlo en Ajustes."
+        }
+        refreshStatus()
+    }
+
+    fun runNextOptimizationStep(onLaunchPostNotificationsDialog: () -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val status = aodManager.inspectDeviceStatus()
@@ -158,10 +224,7 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
                     _deviceStatus.value = aodManager.inspectDeviceStatus()
                     _feedbackMessage.value = "Rendimiento máximo activo: todos los ajustes están optimizados."
                 } else {
-                    val opened = aodManager.openOptimizationStep(next)
-                    if (!opened) {
-                        _feedbackMessage.value = "Abre los ajustes de la app para activar: ${next.title}."
-                    }
+                    requestOptimizationStep(next, onLaunchPostNotificationsDialog)
                 }
             } catch (_: Throwable) {
                 // Safe fallback
@@ -174,13 +237,22 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 if (enabled) {
                     val status = aodManager.inspectDeviceStatus()
+                    val summary = aodManager.evaluateOptimizations(status)
                     prefsRepo.updateAutoAodOnScreenOff(true)
                     aodManager.applyMaximumPerformanceOptimizations(enableAod = true, tapToShow = false)
                     aodManager.startAutoAodService()
-                    _feedbackMessage.value = if (status.hasOverlayPermission || status.hasFullScreenIntentPermission) {
-                        "Always On activo sin notificaciones molestas."
+                    val criticalMissing = !status.hasOverlayPermission ||
+                        !status.hasPostNotificationsPermission ||
+                        !status.isBatteryUnrestricted
+                    if (criticalMissing && !summary.isFullyOptimized) {
+                        _showPermissionsWizard.value = true
+                    }
+                    _feedbackMessage.value = if (summary.isFullyOptimized) {
+                        "Always On activo al 100% y optimizado."
+                    } else if (status.hasOverlayPermission || status.hasFullScreenIntentPermission) {
+                        "Always On iniciado. Completa los ${summary.pendingStepsCount} accesos pendientes para el 100%."
                     } else {
-                        "Always On iniciado. Activa «Aparecer encima» para mostrarlo al apagar la pantalla."
+                        "Always On iniciado. Concede «Aparecer encima» para que se abra al bloquear."
                     }
                 } else {
                     prefsRepo.updateAutoAodOnScreenOff(false)

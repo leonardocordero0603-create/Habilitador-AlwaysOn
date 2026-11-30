@@ -95,4 +95,34 @@ class ExampleUnitTest {
         assertTrue(defaults.wallpaperVignette)
         assertFalse(defaults.wallpaperBlur)
     }
+
+    @Test
+    fun `optimization summary tracks all six permissions and completion percentage`() {
+        val steps = com.example.aod.OptimizationStep.entries
+        assertEquals(6, steps.size)
+        steps.forEach { step ->
+            assertTrue(step.shortTitle.isNotBlank())
+            assertTrue(step.title.isNotBlank())
+            assertTrue(step.description.isNotBlank())
+            assertTrue(step.howToEnable.isNotBlank())
+        }
+
+        val partial = com.example.aod.OptimizationSummary(
+            completedSteps = 3,
+            totalSteps = 6,
+            nextPendingStep = com.example.aod.OptimizationStep.FULL_SCREEN_INTENT
+        )
+        assertFalse(partial.isFullyOptimized)
+        assertEquals(3, partial.pendingStepsCount)
+        assertEquals(50, partial.completionPercent)
+
+        val full = com.example.aod.OptimizationSummary(
+            completedSteps = 6,
+            totalSteps = 6,
+            nextPendingStep = null
+        )
+        assertTrue(full.isFullyOptimized)
+        assertEquals(0, full.pendingStepsCount)
+        assertEquals(100, full.completionPercent)
+    }
 }

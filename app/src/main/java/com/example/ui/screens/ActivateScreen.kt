@@ -73,12 +73,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.aod.AodLiveThemeMiniPreview
+import com.example.aod.OptimizationStep
 import com.example.aod.SamsungAodManager
 import com.example.model.AodAccentColor
 import com.example.model.AodThemePreset
 import com.example.ui.AodUiState
 import com.example.ui.components.ActionControlCard
 import com.example.ui.components.DeviceTelemetryHeroCard
+import com.example.ui.components.MissingPermissionsPersistentCard
 import com.example.ui.components.ShareAppBottomSheet
 import com.example.ui.components.ThemeGalleryBottomSheet
 import com.example.ui.components.copyUrlToClipboard
@@ -115,6 +117,8 @@ fun ActivateScreen(
     onSelectAccentColor: (AodAccentColor) -> Unit = {},
     onCycleNextTheme: () -> Unit = {},
     onOpenStylesTab: () -> Unit = {},
+    onOpenPermissionsWizard: () -> Unit = {},
+    onRequestOptimizationStep: (OptimizationStep) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -206,6 +210,16 @@ fun ActivateScreen(
                     status = status,
                     onRefresh = onRefreshStatus
                 )
+            }
+
+            if (!uiState.optimizationSummary.isFullyOptimized) {
+                item {
+                    MissingPermissionsPersistentCard(
+                        optimizationSummary = uiState.optimizationSummary,
+                        onOpenWizard = onOpenPermissionsWizard,
+                        onRequestStep = onRequestOptimizationStep
+                    )
+                }
             }
 
             // Single Unified 1-Tap Activation Card

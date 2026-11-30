@@ -1,11 +1,15 @@
 package com.example
 
+import android.Manifest
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -52,6 +56,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.aod.AodScreenOffController
 import com.example.ui.AodViewModel
+import com.example.ui.components.PermissionsWizardBottomSheet
 import com.example.ui.screens.ActivateScreen
 import com.example.ui.screens.CompatibilityScreen
 import com.example.ui.screens.StylesScreen
@@ -135,6 +140,27 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val postNotificationsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.onPostNotificationsPermissionResult(granted)
+    }
+    val launchPostNotificationsDialog: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    if (uiState.showPermissionsWizard) {
+        PermissionsWizardBottomSheet(
+            optimizationSummary = uiState.optimizationSummary,
+            onRequestStep = { step ->
+                viewModel.requestOptimizationStep(step, launchPostNotificationsDialog)
+            },
+            onDismiss = viewModel::dismissPermissionsWizard
+        )
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -267,7 +293,11 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
                             onApplyThemePreset = viewModel::applyThemePreset,
                             onSelectAccentColor = viewModel::setAccentColor,
                             onCycleNextTheme = viewModel::cycleNextThemePreset,
-                            onOpenStylesTab = { navigateTo(ROUTE_STYLES) }
+                            onOpenStylesTab = { navigateTo(ROUTE_STYLES) },
+                            onOpenPermissionsWizard = viewModel::openPermissionsWizard,
+                            onRequestOptimizationStep = { step ->
+                                viewModel.requestOptimizationStep(step, launchPostNotificationsDialog)
+                            }
                         )
                     }
                     composable(ROUTE_STYLES) {
@@ -317,7 +347,13 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
                             onOpenFullScreenIntentSettings = viewModel::openFullScreenIntentSettings,
                             onOpenNotificationListenerSettings = viewModel::openNotificationListenerSettings,
                             onOpenAppBatterySettings = viewModel::openAppBatterySettings,
-                            onRunNextOptimization = viewModel::runNextOptimizationStep
+                            onRunNextOptimization = {
+                                viewModel.runNextOptimizationStep(launchPostNotificationsDialog)
+                            },
+                            onOpenPermissionsWizard = viewModel::openPermissionsWizard,
+                            onRequestOptimizationStep = { step ->
+                                viewModel.requestOptimizationStep(step, launchPostNotificationsDialog)
+                            }
                         )
                     }
                 }
