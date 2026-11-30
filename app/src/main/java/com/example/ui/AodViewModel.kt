@@ -18,10 +18,12 @@ import com.example.model.AodActionResult
 import com.example.model.AodBackgroundStyle
 import com.example.model.AodClockStyle
 import com.example.model.AodDateStyle
+import com.example.model.AodMonoArtwork
 import com.example.model.AodPreferences
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperCrop
 import com.example.model.AodWallpaperFinish
 import com.example.model.SamsungDeviceStatus
 import kotlinx.coroutines.Dispatchers
@@ -557,6 +559,20 @@ class AodViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWallpaperFinish(finish: AodWallpaperFinish) {
         viewModelScope.launch { prefsRepo.updateWallpaperFinish(finish) }
+    }
+
+    fun setWallpaperArtwork(artwork: AodMonoArtwork) {
+        viewModelScope.launch(Dispatchers.IO) {
+            WallpaperMonoProcessor.deleteWallpaperFiles(getApplication())
+            prefsRepo.updateWallpaperImagePath("")
+            prefsRepo.updateWallpaperArtwork(artwork)
+            prefsRepo.updateBackgroundStyle(AodBackgroundStyle.WALLPAPER_MONO)
+            _feedbackMessage.value = "Arte monocromo «${artwork.title}» aplicado."
+        }
+    }
+
+    fun setWallpaperCrop(crop: AodWallpaperCrop) {
+        viewModelScope.launch { prefsRepo.updateWallpaperCrop(crop) }
     }
 
     fun setWallpaperVignette(enabled: Boolean) {

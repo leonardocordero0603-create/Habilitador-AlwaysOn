@@ -203,6 +203,8 @@ class AODDisplayActivity : ComponentActivity() {
                         wallpaperImagePath = preferencesRepository.getCachedWallpaperPath(),
                         wallpaperIntensity = preferencesRepository.getCachedWallpaperIntensity(),
                         wallpaperFinish = preferencesRepository.getCachedWallpaperFinish(),
+                        wallpaperArtwork = preferencesRepository.getCachedWallpaperArtwork(),
+                        wallpaperCrop = preferencesRepository.getCachedWallpaperCrop(),
                         wallpaperVignette = preferencesRepository.getCachedWallpaperVignette(),
                         wallpaperBlur = preferencesRepository.getCachedWallpaperBlur()
                     )
@@ -226,6 +228,7 @@ class AODDisplayActivity : ComponentActivity() {
                     ) {
                         WallpaperMonoProcessor.getOrLoadWallpaperBitmap(
                             path = activePrefs.wallpaperImagePath,
+                            finish = activePrefs.wallpaperFinish,
                             blurred = activePrefs.wallpaperBlur
                         )
                     }

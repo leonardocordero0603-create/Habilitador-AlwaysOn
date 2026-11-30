@@ -331,6 +331,8 @@ fun AlwaysOnApp(viewModel: AodViewModel = viewModel()) {
                             onClearWallpaper = viewModel::clearWallpaperImage,
                             onWallpaperIntensityChange = viewModel::setWallpaperIntensity,
                             onSelectWallpaperFinish = viewModel::setWallpaperFinish,
+                            onSelectWallpaperArtwork = viewModel::setWallpaperArtwork,
+                            onSelectWallpaperCrop = viewModel::setWallpaperCrop,
                             onToggleWallpaperVignette = viewModel::setWallpaperVignette,
                             onToggleWallpaperBlur = viewModel::setWallpaperBlur
                         )

@@ -199,6 +199,8 @@ fun AodClockCanvas(
             wallpaperImagePath = preferences.wallpaperImagePath,
             wallpaperIntensity = preferences.wallpaperIntensity,
             wallpaperFinish = preferences.wallpaperFinish,
+            wallpaperArtwork = preferences.wallpaperArtwork,
+            wallpaperCrop = preferences.wallpaperCrop,
             wallpaperVignette = preferences.wallpaperVignette,
             wallpaperBlur = preferences.wallpaperBlur,
             burnInOffsetX = animatedX,

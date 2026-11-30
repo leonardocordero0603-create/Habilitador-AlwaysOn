@@ -53,6 +53,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -98,10 +99,12 @@ import com.example.model.AodBackgroundStyle
 import com.example.model.AodClockFont
 import com.example.model.AodClockStyle
 import com.example.model.AodDateStyle
+import com.example.model.AodMonoArtwork
 import com.example.model.AodThemeCategory
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperCrop
 import com.example.model.AodWallpaperFinish
 import com.example.ui.AodUiState
 import com.example.ui.components.PhoneMockupPreview
@@ -145,6 +148,8 @@ fun StylesScreen(
     onClearWallpaper: () -> Unit = {},
     onWallpaperIntensityChange: (Float) -> Unit = {},
     onSelectWallpaperFinish: (AodWallpaperFinish) -> Unit = {},
+    onSelectWallpaperArtwork: (AodMonoArtwork) -> Unit = {},
+    onSelectWallpaperCrop: (AodWallpaperCrop) -> Unit = {},
     onToggleWallpaperVignette: (Boolean) -> Unit = {},
     onToggleWallpaperBlur: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -489,7 +494,9 @@ fun StylesScreen(
                                             AodThemePresetThumbnail(
                                                 preset = preset,
                                                 wallpaperImagePath = prefs.wallpaperImagePath,
-                                                wallpaperFinish = prefs.wallpaperFinish
+                                                wallpaperFinish = prefs.wallpaperFinish,
+                                                wallpaperArtwork = prefs.wallpaperArtwork,
+                                                wallpaperCrop = prefs.wallpaperCrop
                                             )
                                             if (selected) {
                                                 Box(
@@ -842,6 +849,8 @@ fun StylesScreen(
                                             wallpaperImagePath = prefs.wallpaperImagePath,
                                             wallpaperIntensity = prefs.wallpaperIntensity,
                                             wallpaperFinish = prefs.wallpaperFinish,
+                                            wallpaperArtwork = prefs.wallpaperArtwork,
+                                            wallpaperCrop = prefs.wallpaperCrop,
                                             wallpaperVignette = prefs.wallpaperVignette,
                                             wallpaperBlur = prefs.wallpaperBlur
                                         )
@@ -870,6 +879,8 @@ fun StylesScreen(
                                     wallpaperImagePath = prefs.wallpaperImagePath,
                                     wallpaperIntensity = prefs.wallpaperIntensity,
                                     wallpaperFinish = prefs.wallpaperFinish,
+                                    wallpaperArtwork = prefs.wallpaperArtwork,
+                                    wallpaperCrop = prefs.wallpaperCrop,
                                     wallpaperVignette = prefs.wallpaperVignette,
                                     wallpaperBlur = prefs.wallpaperBlur,
                                     accent = prefs.accentColor.color,
@@ -880,8 +891,11 @@ fun StylesScreen(
                                     onClearWallpaper = onClearWallpaper,
                                     onIntensityChange = onWallpaperIntensityChange,
                                     onSelectFinish = onSelectWallpaperFinish,
+                                    onSelectArtwork = onSelectWallpaperArtwork,
+                                    onSelectCrop = onSelectWallpaperCrop,
                                     onToggleVignette = onToggleWallpaperVignette,
-                                    onToggleBlur = onToggleWallpaperBlur
+                                    onToggleBlur = onToggleWallpaperBlur,
+                                    onPreviewFullscreen = onLaunchPreviewFullscreen
                                 )
                             }
                         }
@@ -1289,6 +1303,8 @@ private fun MonochromeWallpaperStudioSection(
     wallpaperImagePath: String,
     wallpaperIntensity: Float,
     wallpaperFinish: AodWallpaperFinish,
+    wallpaperArtwork: AodMonoArtwork = AodMonoArtwork.LUNAR_PEAKS,
+    wallpaperCrop: AodWallpaperCrop = AodWallpaperCrop.CENTER,
     wallpaperVignette: Boolean,
     wallpaperBlur: Boolean,
     accent: Color,
@@ -1297,8 +1313,11 @@ private fun MonochromeWallpaperStudioSection(
     onClearWallpaper: () -> Unit,
     onIntensityChange: (Float) -> Unit,
     onSelectFinish: (AodWallpaperFinish) -> Unit,
+    onSelectArtwork: (AodMonoArtwork) -> Unit = {},
+    onSelectCrop: (AodWallpaperCrop) -> Unit = {},
     onToggleVignette: (Boolean) -> Unit,
-    onToggleBlur: (Boolean) -> Unit
+    onToggleBlur: (Boolean) -> Unit,
+    onPreviewFullscreen: () -> Unit = {}
 ) {
     val hasCustomPhoto = wallpaperImagePath.isNotBlank()
     Column(
@@ -1313,7 +1332,7 @@ private fun MonochromeWallpaperStudioSection(
         ) {
             Box(
                 modifier = Modifier
-                    .size(width = 52.dp, height = 74.dp)
+                    .size(width = 54.dp, height = 78.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
             ) {
@@ -1323,6 +1342,8 @@ private fun MonochromeWallpaperStudioSection(
                     wallpaperImagePath = wallpaperImagePath,
                     wallpaperIntensity = wallpaperIntensity.coerceAtLeast(0.45f),
                     wallpaperFinish = wallpaperFinish,
+                    wallpaperArtwork = wallpaperArtwork,
+                    wallpaperCrop = wallpaperCrop,
                     wallpaperVignette = wallpaperVignette,
                     wallpaperBlur = wallpaperBlur
                 )
@@ -1330,16 +1351,16 @@ private fun MonochromeWallpaperStudioSection(
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Estudio de Fondo en Blanco y Negro",
+                    text = "Estudio de Fondo B/N OLED",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = if (hasCustomPhoto) {
-                        "Imagen personalizada lista en escala de grises OLED"
+                        "Foto procesada con curva de tonos y negros AMOLED puros"
                     } else {
-                        "Mostrando silueta B/N OLED · elige tu fondo para personalizarlo"
+                        "Arte «${wallpaperArtwork.title}» activo · elige una foto o cambia de estilo"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (hasCustomPhoto) IceCyan else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1419,6 +1440,130 @@ private fun MonochromeWallpaperStudioSection(
         Spacer(modifier = Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = IceCyan,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Galería B/N integrada",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AodMonoArtwork.entries.forEach { artwork ->
+                val selected = !hasCustomPhoto && wallpaperArtwork == artwork
+                Card(
+                    onClick = { onSelectArtwork(artwork) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (selected) accent.copy(alpha = 0.14f) else OledSurfaceElevated
+                    ),
+                    border = BorderStroke(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) accent else OledOutline
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("mono_artwork_${artwork.id}")
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(1.dp, OledOutlineSubtle, RoundedCornerShape(10.dp))
+                        ) {
+                            AodBackgroundThumbnail(
+                                backgroundStyle = AodBackgroundStyle.WALLPAPER_MONO,
+                                accent = accent,
+                                wallpaperImagePath = "",
+                                wallpaperIntensity = 0.65f,
+                                wallpaperFinish = wallpaperFinish,
+                                wallpaperArtwork = artwork,
+                                wallpaperVignette = false,
+                                wallpaperBlur = wallpaperBlur
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = artwork.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = hasCustomPhoto) {
+            Column(modifier = Modifier.padding(top = 14.dp)) {
+                Text(
+                    text = "Encuadre vertical de tu foto",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AodWallpaperCrop.entries.forEach { crop ->
+                        val selected = wallpaperCrop == crop
+                        val icon = when (crop) {
+                            AodWallpaperCrop.TOP -> Icons.Filled.VerticalAlignTop
+                            AodWallpaperCrop.CENTER -> Icons.Filled.VerticalAlignCenter
+                            AodWallpaperCrop.BOTTOM -> Icons.Filled.VerticalAlignBottom
+                        }
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectCrop(crop) },
+                            label = {
+                                Text(
+                                    text = crop.title,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ElectricSapphire.copy(alpha = 0.25f),
+                                selectedLabelColor = IceCyan
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("wallpaper_crop_${crop.id}")
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
                 imageVector = Icons.Filled.Contrast,
                 contentDescription = null,
                 tint = IceCyan,
@@ -1459,7 +1604,7 @@ private fun MonochromeWallpaperStudioSection(
         )
 
         Spacer(modifier = Modifier.height(12.dp))
-        val intensityPct = (wallpaperIntensity * 100).roundToInt().coerceIn(10, 75)
+        val intensityPct = (wallpaperIntensity * 100).roundToInt().coerceIn(15, 85)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1479,7 +1624,7 @@ private fun MonochromeWallpaperStudioSection(
         Slider(
             value = wallpaperIntensity,
             onValueChange = onIntensityChange,
-            valueRange = 0.10f..0.75f,
+            valueRange = 0.15f..0.85f,
             colors = SliderDefaults.colors(
                 thumbColor = IceCyan,
                 activeTrackColor = ElectricSapphire
@@ -1508,6 +1653,28 @@ private fun MonochromeWallpaperStudioSection(
             onCheckedChange = onToggleBlur,
             tag = "wallpaper_blur_switch"
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        FilledTonalButton(
+            onClick = onPreviewFullscreen,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = OledSurfaceElevated,
+                contentColor = IceCyan
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("mono_preview_fullscreen_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Fullscreen,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Probar Fondo B/N en pantalla completa")
+        }
     }
 }
 

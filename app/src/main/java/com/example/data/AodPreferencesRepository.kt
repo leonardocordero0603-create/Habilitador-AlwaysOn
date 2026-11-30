@@ -13,10 +13,12 @@ import com.example.model.AodBackgroundStyle
 import com.example.model.AodClockFont
 import com.example.model.AodClockStyle
 import com.example.model.AodDateStyle
+import com.example.model.AodMonoArtwork
 import com.example.model.AodPreferences
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperCrop
 import com.example.model.AodWallpaperFinish
 import androidx.datastore.preferences.core.emptyPreferences
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,8 @@ class AodPreferencesRepository(private val context: Context) {
         val WALLPAPER_IMAGE_PATH = stringPreferencesKey("wallpaper_image_path")
         val WALLPAPER_INTENSITY = floatPreferencesKey("wallpaper_intensity")
         val WALLPAPER_FINISH = stringPreferencesKey("wallpaper_finish")
+        val WALLPAPER_ARTWORK = stringPreferencesKey("wallpaper_artwork")
+        val WALLPAPER_CROP = stringPreferencesKey("wallpaper_crop")
         val WALLPAPER_VIGNETTE = booleanPreferencesKey("wallpaper_vignette")
         val WALLPAPER_BLUR = booleanPreferencesKey("wallpaper_blur")
         val IS_PRO_UNLOCKED = booleanPreferencesKey("is_pro_unlocked")
@@ -83,8 +87,10 @@ class AodPreferencesRepository(private val context: Context) {
             val backgroundStyle = AodBackgroundStyle.fromId(prefs[Keys.BACKGROUND_STYLE])
             val transitionId = AodTransitionStyle.fromId(prefs[Keys.TRANSITION_STYLE]).id
             val wallpaperPath = prefs[Keys.WALLPAPER_IMAGE_PATH] ?: ""
-            val wallpaperIntensity = (prefs[Keys.WALLPAPER_INTENSITY] ?: 0.34f).coerceIn(0.10f, 0.75f)
+            val wallpaperIntensity = (prefs[Keys.WALLPAPER_INTENSITY] ?: 0.42f).coerceIn(0.15f, 0.85f)
             val wallpaperFinish = AodWallpaperFinish.fromId(prefs[Keys.WALLPAPER_FINISH])
+            val wallpaperArtwork = AodMonoArtwork.fromId(prefs[Keys.WALLPAPER_ARTWORK])
+            val wallpaperCrop = AodWallpaperCrop.fromId(prefs[Keys.WALLPAPER_CROP])
             val wallpaperVignette = prefs[Keys.WALLPAPER_VIGNETTE] ?: true
             val wallpaperBlur = prefs[Keys.WALLPAPER_BLUR] ?: false
             try {
@@ -97,8 +103,10 @@ class AodPreferencesRepository(private val context: Context) {
                             cache.getString("background_style", null) != backgroundStyle.id ||
                             cache.getString("transition_style", null) != transitionId ||
                             cache.getString("wallpaper_image_path", null) != wallpaperPath ||
-                            cache.getFloat("wallpaper_intensity", 0.34f) != wallpaperIntensity ||
+                            cache.getFloat("wallpaper_intensity", 0.42f) != wallpaperIntensity ||
                             cache.getString("wallpaper_finish", null) != wallpaperFinish.id ||
+                            cache.getString("wallpaper_artwork", null) != wallpaperArtwork.id ||
+                            cache.getString("wallpaper_crop", null) != wallpaperCrop.id ||
                             cache.getBoolean("wallpaper_vignette", true) != wallpaperVignette ||
                             cache.getBoolean("wallpaper_blur", false) != wallpaperBlur
                         )
@@ -113,6 +121,8 @@ class AodPreferencesRepository(private val context: Context) {
                         .putString("wallpaper_image_path", wallpaperPath)
                         .putFloat("wallpaper_intensity", wallpaperIntensity)
                         .putString("wallpaper_finish", wallpaperFinish.id)
+                        .putString("wallpaper_artwork", wallpaperArtwork.id)
+                        .putString("wallpaper_crop", wallpaperCrop.id)
                         .putBoolean("wallpaper_vignette", wallpaperVignette)
                         .putBoolean("wallpaper_blur", wallpaperBlur)
                         .apply()
@@ -146,6 +156,8 @@ class AodPreferencesRepository(private val context: Context) {
             wallpaperImagePath = wallpaperPath,
             wallpaperIntensity = wallpaperIntensity,
             wallpaperFinish = wallpaperFinish,
+            wallpaperArtwork = wallpaperArtwork,
+            wallpaperCrop = wallpaperCrop,
             wallpaperVignette = wallpaperVignette,
             wallpaperBlur = wallpaperBlur,
             isProUnlocked = prefs[Keys.IS_PRO_UNLOCKED] ?: false
@@ -181,12 +193,20 @@ class AodPreferencesRepository(private val context: Context) {
     }.getOrNull().orEmpty()
 
     fun getCachedWallpaperIntensity(): Float = runCatching {
-        quickCache?.getFloat("wallpaper_intensity", 0.34f)
-    }.getOrNull()?.coerceIn(0.10f, 0.75f) ?: 0.34f
+        quickCache?.getFloat("wallpaper_intensity", 0.42f)
+    }.getOrNull()?.coerceIn(0.15f, 0.85f) ?: 0.42f
 
     fun getCachedWallpaperFinish(): AodWallpaperFinish = runCatching {
         AodWallpaperFinish.fromId(quickCache?.getString("wallpaper_finish", null))
     }.getOrDefault(AodWallpaperFinish.HIGH_CONTRAST)
+
+    fun getCachedWallpaperArtwork(): AodMonoArtwork = runCatching {
+        AodMonoArtwork.fromId(quickCache?.getString("wallpaper_artwork", null))
+    }.getOrDefault(AodMonoArtwork.LUNAR_PEAKS)
+
+    fun getCachedWallpaperCrop(): AodWallpaperCrop = runCatching {
+        AodWallpaperCrop.fromId(quickCache?.getString("wallpaper_crop", null))
+    }.getOrDefault(AodWallpaperCrop.CENTER)
 
     fun getCachedWallpaperVignette(): Boolean = runCatching {
         quickCache?.getBoolean("wallpaper_vignette", true)
@@ -319,7 +339,7 @@ class AodPreferencesRepository(private val context: Context) {
     }
 
     suspend fun updateWallpaperIntensity(intensity: Float) {
-        val clamped = intensity.coerceIn(0.10f, 0.75f)
+        val clamped = intensity.coerceIn(0.15f, 0.85f)
         runCatching { quickCache?.edit()?.putFloat("wallpaper_intensity", clamped)?.apply() }
         context.aodDataStore.edit { it[Keys.WALLPAPER_INTENSITY] = clamped }
     }
@@ -327,6 +347,16 @@ class AodPreferencesRepository(private val context: Context) {
     suspend fun updateWallpaperFinish(finish: AodWallpaperFinish) {
         runCatching { quickCache?.edit()?.putString("wallpaper_finish", finish.id)?.apply() }
         context.aodDataStore.edit { it[Keys.WALLPAPER_FINISH] = finish.id }
+    }
+
+    suspend fun updateWallpaperArtwork(artwork: AodMonoArtwork) {
+        runCatching { quickCache?.edit()?.putString("wallpaper_artwork", artwork.id)?.apply() }
+        context.aodDataStore.edit { it[Keys.WALLPAPER_ARTWORK] = artwork.id }
+    }
+
+    suspend fun updateWallpaperCrop(crop: AodWallpaperCrop) {
+        runCatching { quickCache?.edit()?.putString("wallpaper_crop", crop.id)?.apply() }
+        context.aodDataStore.edit { it[Keys.WALLPAPER_CROP] = crop.id }
     }
 
     suspend fun updateWallpaperVignette(enabled: Boolean) {

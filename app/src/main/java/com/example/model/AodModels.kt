@@ -169,12 +169,12 @@ enum class AodBackgroundStyle(
     val subtitle: String
 ) {
     PURE_BLACK("pure_black", "Negro Puro", "AMOLED 0% píxeles"),
+    WALLPAPER_MONO("wallpaper_mono", "Fondo B/N", "Tu foto en blanco y negro"),
     TOP_AURORA("top_aurora", "Aurora", "Brillo superior suave"),
     RADIAL_HALO("radial_halo", "Halo", "Aura tras el reloj"),
     EDGE_GLOW("edge_glow", "Marco Edge", "Bordes luminosos"),
     STARFIELD_MIST("starfield_mist", "Estelar", "Cielo OLED sutil"),
-    HORIZON_WAVE("horizon_wave", "Horizonte", "Onda inferior"),
-    WALLPAPER_MONO("wallpaper_mono", "Fondo B/N", "Tu foto en blanco y negro");
+    HORIZON_WAVE("horizon_wave", "Horizonte", "Onda inferior");
 
     companion object {
         fun fromId(id: String?): AodBackgroundStyle =
@@ -187,13 +187,43 @@ enum class AodWallpaperFinish(
     val title: String,
     val subtitle: String
 ) {
-    SOFT_DIM("soft_dim", "Tenue OLED", "Grises equilibrados de bajo consumo"),
-    HIGH_CONTRAST("high_contrast", "Noir Contraste", "Negros puros y luces nítidas"),
-    SILHOUETTE_DARK("silhouette_dark", "Silueta Oscura", "Contornos sutiles con máximo ahorro");
+    SOFT_DIM("soft_dim", "Tenue OLED", "Grises suaves y detalle natural en sombras"),
+    HIGH_CONTRAST("high_contrast", "Noir Leica", "Negros OLED puros con luces plateadas"),
+    SILHOUETTE_DARK("silhouette_dark", "Silueta Borde", "Contornos luminosos sobre negro absoluto"),
+    DUOTONE_ACCENT("duotone_accent", "Matiz Acento", "Monocromo teñido con el color de tu reloj");
 
     companion object {
         fun fromId(id: String?): AodWallpaperFinish =
             entries.firstOrNull { it.id == id } ?: HIGH_CONTRAST
+    }
+}
+
+enum class AodMonoArtwork(
+    val id: String,
+    val title: String
+) {
+    LUNAR_PEAKS("lunar_peaks", "Cumbre Lunar"),
+    NOIR_ECLIPSE("noir_eclipse", "Eclipse Noir"),
+    SILK_WAVES("silk_waves", "Ondas Seda");
+
+    companion object {
+        fun fromId(id: String?): AodMonoArtwork =
+            entries.firstOrNull { it.id == id } ?: LUNAR_PEAKS
+    }
+}
+
+enum class AodWallpaperCrop(
+    val id: String,
+    val title: String,
+    val verticalBias: Float
+) {
+    TOP("top", "Superior", -0.55f),
+    CENTER("center", "Centro", 0f),
+    BOTTOM("bottom", "Inferior", 0.55f);
+
+    companion object {
+        fun fromId(id: String?): AodWallpaperCrop =
+            entries.firstOrNull { it.id == id } ?: CENTER
     }
 }
 
@@ -508,8 +538,10 @@ data class AodPreferences(
     val showMusicControls: Boolean = true,
     val transitionStyle: AodTransitionStyle = AodTransitionStyle.ONE_UI_ZOOM,
     val wallpaperImagePath: String = "",
-    val wallpaperIntensity: Float = 0.34f,
+    val wallpaperIntensity: Float = 0.42f,
     val wallpaperFinish: AodWallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST,
+    val wallpaperArtwork: AodMonoArtwork = AodMonoArtwork.LUNAR_PEAKS,
+    val wallpaperCrop: AodWallpaperCrop = AodWallpaperCrop.CENTER,
     val wallpaperVignette: Boolean = true,
     val wallpaperBlur: Boolean = false,
     val isProUnlocked: Boolean = false

@@ -15,11 +15,13 @@ import com.example.model.AodBackgroundStyle
 import com.example.model.AodClockFont
 import com.example.model.AodClockStyle
 import com.example.model.AodDateStyle
+import com.example.model.AodMonoArtwork
 import com.example.model.AodPreferences
 import com.example.model.AodThemeCategory
 import com.example.model.AodThemePreset
 import com.example.model.AodTransitionStyle
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperCrop
 import com.example.model.AodWallpaperFinish
 import com.example.ui.components.QrCodeEncoder
 import com.example.ui.components.ThemeGalleryBottomSheet
@@ -157,7 +159,9 @@ class ExampleRobolectricTest {
         assertEquals(13, AodThemePreset.entries.size)
         assertEquals(5, AodTransitionStyle.entries.size)
         assertEquals(7, AodBackgroundStyle.entries.size)
-        assertEquals(3, AodWallpaperFinish.entries.size)
+        assertEquals(4, AodWallpaperFinish.entries.size)
+        assertEquals(3, AodMonoArtwork.entries.size)
+        assertEquals(3, AodWallpaperCrop.entries.size)
         assertEquals(5, AodDateStyle.entries.size)
         assertEquals(3, AodVerticalPosition.entries.size)
         assertEquals(AodClockStyle.TYPOGRAPHIC_BOLD, AodClockStyle.fromId("typographic_bold"))
@@ -482,13 +486,17 @@ class ExampleRobolectricTest {
         val repo = com.example.data.AodPreferencesRepository(context)
         kotlinx.coroutines.runBlocking {
             repo.updateBackgroundStyle(AodBackgroundStyle.WALLPAPER_MONO)
-            repo.updateWallpaperFinish(AodWallpaperFinish.SILHOUETTE_DARK)
+            repo.updateWallpaperFinish(AodWallpaperFinish.DUOTONE_ACCENT)
+            repo.updateWallpaperArtwork(AodMonoArtwork.NOIR_ECLIPSE)
+            repo.updateWallpaperCrop(AodWallpaperCrop.TOP)
             repo.updateWallpaperIntensity(0.52f)
             repo.updateWallpaperVignette(false)
             repo.updateWallpaperBlur(true)
             val saved = repo.preferencesFlow.first()
             assertEquals(AodBackgroundStyle.WALLPAPER_MONO, saved.backgroundStyle)
-            assertEquals(AodWallpaperFinish.SILHOUETTE_DARK, saved.wallpaperFinish)
+            assertEquals(AodWallpaperFinish.DUOTONE_ACCENT, saved.wallpaperFinish)
+            assertEquals(AodMonoArtwork.NOIR_ECLIPSE, saved.wallpaperArtwork)
+            assertEquals(AodWallpaperCrop.TOP, saved.wallpaperCrop)
             assertEquals(0.52f, saved.wallpaperIntensity, 0.001f)
             assertFalse(saved.wallpaperVignette)
             assertTrue(saved.wallpaperBlur)

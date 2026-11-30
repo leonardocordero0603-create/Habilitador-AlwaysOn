@@ -198,7 +198,9 @@ fun ThemeGalleryBottomSheet(
                                 AodThemePresetThumbnail(
                                     preset = preset,
                                     wallpaperImagePath = preferences.wallpaperImagePath,
-                                    wallpaperFinish = preferences.wallpaperFinish
+                                    wallpaperFinish = preferences.wallpaperFinish,
+                                    wallpaperArtwork = preferences.wallpaperArtwork,
+                                    wallpaperCrop = preferences.wallpaperCrop
                                 )
                                 if (isSelected) {
                                     Box(

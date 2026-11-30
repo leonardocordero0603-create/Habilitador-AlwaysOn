@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
@@ -18,8 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -28,9 +32,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AodBackgroundStyle
 import com.example.model.AodClockStyle
+import com.example.model.AodMonoArtwork
 import com.example.model.AodPreferences
 import com.example.model.AodThemePreset
 import com.example.model.AodVerticalPosition
+import com.example.model.AodWallpaperCrop
 import com.example.model.AodWallpaperFinish
 
 private data class StarPoint(val xFrac: Float, val yFrac: Float, val radiusScale: Float, val isAccent: Boolean)
@@ -60,17 +66,23 @@ fun AodAmbientBackgroundLayer(
     contentAlpha: Float,
     modifier: Modifier = Modifier,
     wallpaperImagePath: String = "",
-    wallpaperIntensity: Float = 0.34f,
+    wallpaperIntensity: Float = 0.42f,
     wallpaperFinish: AodWallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST,
+    wallpaperArtwork: AodMonoArtwork = AodMonoArtwork.LUNAR_PEAKS,
+    wallpaperCrop: AodWallpaperCrop = AodWallpaperCrop.CENTER,
     wallpaperVignette: Boolean = true,
     wallpaperBlur: Boolean = false,
     burnInOffsetX: Dp = 0.dp,
     burnInOffsetY: Dp = 0.dp
 ) {
     val isMonoWallpaper = backgroundStyle == AodBackgroundStyle.WALLPAPER_MONO
-    val cachedBitmap = remember(isMonoWallpaper, wallpaperImagePath, wallpaperBlur) {
+    val cachedBitmap = remember(isMonoWallpaper, wallpaperImagePath, wallpaperFinish, wallpaperBlur) {
         if (isMonoWallpaper && wallpaperImagePath.isNotBlank()) {
-            WallpaperMonoProcessor.loadCachedWallpaperBitmap(wallpaperImagePath, wallpaperBlur)
+            WallpaperMonoProcessor.loadCachedWallpaperBitmap(
+                path = wallpaperImagePath,
+                finish = wallpaperFinish,
+                blurred = wallpaperBlur
+            )
         } else {
             null
         }
@@ -79,17 +91,21 @@ fun AodAmbientBackgroundLayer(
         initialValue = cachedBitmap,
         key1 = isMonoWallpaper,
         key2 = wallpaperImagePath,
-        key3 = wallpaperBlur
+        key3 = Pair(wallpaperFinish, wallpaperBlur)
     ) {
         value = if (isMonoWallpaper && wallpaperImagePath.isNotBlank()) {
-            WallpaperMonoProcessor.getOrLoadWallpaperBitmap(wallpaperImagePath, wallpaperBlur)
+            WallpaperMonoProcessor.getOrLoadWallpaperBitmap(
+                path = wallpaperImagePath,
+                finish = wallpaperFinish,
+                blurred = wallpaperBlur
+            )
         } else {
             null
         }
     }
 
-    val monochromeFilter = remember(wallpaperFinish) {
-        ColorFilter.colorMatrix(WallpaperMonoProcessor.buildMonochromeColorMatrix(wallpaperFinish))
+    val monochromeFilter = remember(wallpaperFinish, accent) {
+        ColorFilter.colorMatrix(WallpaperMonoProcessor.buildDisplayTintColorMatrix(wallpaperFinish, accent))
     }
 
     Box(
@@ -98,8 +114,8 @@ fun AodAmbientBackgroundLayer(
             .background(Color.Black)
     ) {
         if (isMonoWallpaper && wallpaperBitmap != null) {
-            val photoAlpha = (wallpaperIntensity.coerceIn(0.10f, 0.75f) * contentAlpha.coerceIn(0.45f, 1f))
-                .coerceIn(0.05f, 0.80f)
+            val photoAlpha = (wallpaperIntensity.coerceIn(0.15f, 0.85f) * contentAlpha.coerceIn(0.45f, 1f))
+                .coerceIn(0.08f, 0.88f)
             Image(
                 bitmap = wallpaperBitmap!!,
                 contentDescription = if (isPreview) {
@@ -107,6 +123,7 @@ fun AodAmbientBackgroundLayer(
                 } else {
                     null
                 },
+                alignment = BiasAlignment(0f, wallpaperCrop.verticalBias),
                 contentScale = ContentScale.Crop,
                 colorFilter = monochromeFilter,
                 modifier = Modifier
@@ -257,10 +274,14 @@ fun AodAmbientBackgroundLayer(
 
                 AodBackgroundStyle.WALLPAPER_MONO -> {
                     if (wallpaperBitmap == null) {
-                        drawMonochromeFallbackLandscape(
+                        drawMonochromeFallbackArtwork(
+                            artwork = wallpaperArtwork,
                             intensity = wallpaperIntensity,
                             finish = wallpaperFinish,
-                            contentAlpha = intensity
+                            accent = accent,
+                            blurred = wallpaperBlur,
+                            contentAlpha = intensity,
+                            isPreview = isPreview
                         )
                     }
                     if (wallpaperVignette) {
@@ -290,110 +311,244 @@ fun AodAmbientBackgroundLayer(
     }
 }
 
-private fun DrawScope.drawMonochromeFallbackLandscape(
+private fun DrawScope.drawMonochromeFallbackArtwork(
+    artwork: AodMonoArtwork,
     intensity: Float,
     finish: AodWallpaperFinish,
-    contentAlpha: Float
+    accent: Color,
+    blurred: Boolean,
+    contentAlpha: Float,
+    isPreview: Boolean
 ) {
-    val visibility = (intensity.coerceIn(0.10f, 0.75f) * contentAlpha).coerceIn(0.08f, 0.85f)
-    val ridgePeakAlpha = when (finish) {
-        AodWallpaperFinish.SOFT_DIM -> 0.42f * visibility
-        AodWallpaperFinish.HIGH_CONTRAST -> 0.58f * visibility
-        AodWallpaperFinish.SILHOUETTE_DARK -> 0.34f * visibility
+    val visibility = (intensity.coerceIn(0.15f, 0.85f) * contentAlpha).coerceIn(0.10f, 0.90f)
+    val monoTint = if (finish == AodWallpaperFinish.DUOTONE_ACCENT) {
+        lerp(Color.White, accent, 0.58f)
+    } else {
+        Color.White
     }
-    val horizonMistAlpha = when (finish) {
-        AodWallpaperFinish.SOFT_DIM -> 0.26f * visibility
-        AodWallpaperFinish.HIGH_CONTRAST -> 0.34f * visibility
-        AodWallpaperFinish.SILHOUETTE_DARK -> 0.16f * visibility
+    val highlightAlpha = when (finish) {
+        AodWallpaperFinish.SOFT_DIM -> 0.48f * visibility
+        AodWallpaperFinish.HIGH_CONTRAST -> 0.68f * visibility
+        AodWallpaperFinish.SILHOUETTE_DARK -> 0.30f * visibility
+        AodWallpaperFinish.DUOTONE_ACCENT -> 0.62f * visibility
     }
+    val contourAlpha = when (finish) {
+        AodWallpaperFinish.SILHOUETTE_DARK -> 0.62f * visibility
+        AodWallpaperFinish.HIGH_CONTRAST,
+        AodWallpaperFinish.DUOTONE_ACCENT -> 0.36f * visibility
+        AodWallpaperFinish.SOFT_DIM -> 0.22f * visibility
+    }
+    val blurGlowScale = if (blurred) 1.32f else 1f
+    val strokeW = (if (isPreview) 1.1.dp.toPx() else 1.8.dp.toPx()) * (if (blurred) 2.2f else 1f)
 
-    // Soft monochrome moonlit glow behind the horizon
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color.White.copy(alpha = horizonMistAlpha * 1.15f),
-                Color.White.copy(alpha = horizonMistAlpha * 0.35f),
-                Color.Transparent
-            ),
-            center = Offset(size.width * 0.5f, size.height * 0.52f),
-            radius = size.minDimension * 0.65f
-        ),
-        radius = size.minDimension * 0.65f,
-        center = Offset(size.width * 0.5f, size.height * 0.52f)
-    )
+    when (artwork) {
+        AodMonoArtwork.LUNAR_PEAKS -> {
+            // Soft lunar corona behind mountain silhouette
+            val moonCenter = Offset(size.width * 0.72f, size.height * 0.44f)
+            val moonRadius = size.minDimension * 0.52f * blurGlowScale
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        monoTint.copy(alpha = highlightAlpha * 0.55f),
+                        monoTint.copy(alpha = highlightAlpha * 0.16f),
+                        Color.Transparent
+                    ),
+                    center = moonCenter,
+                    radius = moonRadius
+                ),
+                radius = moonRadius,
+                center = moonCenter
+            )
+            if (!blurred) {
+                drawCircle(
+                    color = monoTint.copy(alpha = highlightAlpha * 0.42f),
+                    radius = size.minDimension * 0.085f,
+                    center = moonCenter
+                )
+            }
 
-    // Back ridge silhouette
-    val backRidge = Path().apply {
-        moveTo(0f, size.height * 0.64f)
-        cubicTo(
-            size.width * 0.24f, size.height * 0.50f,
-            size.width * 0.46f, size.height * 0.59f,
-            size.width * 0.68f, size.height * 0.48f
-        )
-        cubicTo(
-            size.width * 0.84f, size.height * 0.41f,
-            size.width * 0.94f, size.height * 0.53f,
-            size.width, size.height * 0.56f
-        )
-        lineTo(size.width, size.height)
-        lineTo(0f, size.height)
-        close()
-    }
-    drawPath(
-        path = backRidge,
-        brush = Brush.verticalGradient(
-            0.42f to Color.White.copy(alpha = ridgePeakAlpha),
-            0.78f to Color(0xFF475569).copy(alpha = ridgePeakAlpha * 0.35f),
-            1.0f to Color.Black
-        )
-    )
+            // Back ridge
+            val backRidge = Path().apply {
+                moveTo(0f, size.height * 0.64f)
+                cubicTo(
+                    size.width * 0.22f, size.height * 0.51f,
+                    size.width * 0.45f, size.height * 0.60f,
+                    size.width * 0.68f, size.height * 0.48f
+                )
+                cubicTo(
+                    size.width * 0.84f, size.height * 0.41f,
+                    size.width * 0.94f, size.height * 0.53f,
+                    size.width, size.height * 0.56f
+                )
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            if (finish != AodWallpaperFinish.SILHOUETTE_DARK || blurred) {
+                drawPath(
+                    path = backRidge,
+                    brush = Brush.verticalGradient(
+                        0.42f to monoTint.copy(alpha = highlightAlpha * 0.78f),
+                        0.76f to monoTint.copy(alpha = highlightAlpha * 0.20f),
+                        1.0f to Color.Black
+                    )
+                )
+            }
+            val backContour = Path().apply {
+                moveTo(0f, size.height * 0.64f)
+                cubicTo(
+                    size.width * 0.22f, size.height * 0.51f,
+                    size.width * 0.45f, size.height * 0.60f,
+                    size.width * 0.68f, size.height * 0.48f
+                )
+                cubicTo(
+                    size.width * 0.84f, size.height * 0.41f,
+                    size.width * 0.94f, size.height * 0.53f,
+                    size.width, size.height * 0.56f
+                )
+            }
+            drawPath(
+                path = backContour,
+                color = monoTint.copy(alpha = contourAlpha),
+                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+            )
 
-    // Foreground ridge silhouette for depth separation
-    val frontRidge = Path().apply {
-        moveTo(0f, size.height * 0.72f)
-        cubicTo(
-            size.width * 0.20f, size.height * 0.63f,
-            size.width * 0.38f, size.height * 0.75f,
-            size.width * 0.58f, size.height * 0.67f
-        )
-        cubicTo(
-            size.width * 0.78f, size.height * 0.59f,
-            size.width * 0.90f, size.height * 0.68f,
-            size.width, size.height * 0.69f
-        )
-        lineTo(size.width, size.height)
-        lineTo(0f, size.height)
-        close()
+            // Front ridge
+            val frontRidge = Path().apply {
+                moveTo(0f, size.height * 0.73f)
+                cubicTo(
+                    size.width * 0.20f, size.height * 0.63f,
+                    size.width * 0.39f, size.height * 0.76f,
+                    size.width * 0.59f, size.height * 0.67f
+                )
+                cubicTo(
+                    size.width * 0.79f, size.height * 0.59f,
+                    size.width * 0.91f, size.height * 0.69f,
+                    size.width, size.height * 0.70f
+                )
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            if (finish != AodWallpaperFinish.SILHOUETTE_DARK || blurred) {
+                drawPath(
+                    path = frontRidge,
+                    brush = Brush.verticalGradient(
+                        0.58f to monoTint.copy(alpha = highlightAlpha * 0.46f),
+                        0.85f to monoTint.copy(alpha = highlightAlpha * 0.14f),
+                        1.0f to Color.Black
+                    )
+                )
+            }
+            val frontContour = Path().apply {
+                moveTo(0f, size.height * 0.73f)
+                cubicTo(
+                    size.width * 0.20f, size.height * 0.63f,
+                    size.width * 0.39f, size.height * 0.76f,
+                    size.width * 0.59f, size.height * 0.67f
+                )
+                cubicTo(
+                    size.width * 0.79f, size.height * 0.59f,
+                    size.width * 0.91f, size.height * 0.69f,
+                    size.width, size.height * 0.70f
+                )
+            }
+            drawPath(
+                path = frontContour,
+                color = monoTint.copy(alpha = contourAlpha * 0.88f),
+                style = Stroke(width = strokeW * 0.9f, cap = StrokeCap.Round)
+            )
+        }
+
+        AodMonoArtwork.NOIR_ECLIPSE -> {
+            val center = Offset(size.width * 0.5f, size.height * 0.52f)
+            val maxR = size.minDimension * 0.42f * blurGlowScale
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        monoTint.copy(alpha = highlightAlpha * 0.52f),
+                        monoTint.copy(alpha = highlightAlpha * 0.15f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = maxR * 1.45f
+                ),
+                radius = maxR * 1.45f,
+                center = center
+            )
+            // Pure black eclipse core to save AMOLED pixels
+            drawCircle(
+                color = Color.Black,
+                radius = maxR * 0.58f,
+                center = center
+            )
+            listOf(0.60f, 0.76f, 0.94f).forEachIndexed { idx, factor ->
+                drawCircle(
+                    color = monoTint.copy(alpha = (contourAlpha * (1.0f - idx * 0.24f)).coerceIn(0.05f, 0.9f)),
+                    radius = maxR * factor,
+                    center = center,
+                    style = Stroke(width = strokeW * (1.15f - idx * 0.20f))
+                )
+            }
+        }
+
+        AodMonoArtwork.SILK_WAVES -> {
+            val waveCount = 4
+            for (i in 0 until waveCount) {
+                val baseY = size.height * (0.50f + i * 0.105f)
+                val amp = size.height * (0.06f - i * 0.008f)
+                val wave = Path().apply {
+                    moveTo(0f, baseY + amp * 0.4f)
+                    cubicTo(
+                        size.width * 0.28f, baseY - amp,
+                        size.width * 0.64f, baseY + amp * 1.15f,
+                        size.width, baseY - amp * 0.45f
+                    )
+                }
+                val ribbonFill = Path().apply {
+                    addPath(wave)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                if (finish != AodWallpaperFinish.SILHOUETTE_DARK || blurred) {
+                    drawPath(
+                        path = ribbonFill,
+                        brush = Brush.verticalGradient(
+                            0.0f to monoTint.copy(alpha = highlightAlpha * (0.28f - i * 0.04f)),
+                            0.5f to Color.Transparent
+                        )
+                    )
+                }
+                drawPath(
+                    path = wave,
+                    color = monoTint.copy(alpha = (contourAlpha * (1.05f - i * 0.18f)).coerceIn(0.08f, 0.9f)),
+                    style = Stroke(width = strokeW * (1.1f - i * 0.12f), cap = StrokeCap.Round)
+                )
+            }
+        }
     }
-    drawPath(
-        path = frontRidge,
-        brush = Brush.verticalGradient(
-            0.60f to Color.White.copy(alpha = ridgePeakAlpha * 0.55f),
-            0.84f to Color(0xFF1E293B).copy(alpha = ridgePeakAlpha * 0.3f),
-            1.0f to Color.Black
-        )
-    )
 }
 
 private fun DrawScope.drawMonochromeProtectiveVignette(clockYFrac: Float) {
     // Seamless AMOLED edge-fade along top and bottom hardware borders
     drawRect(
         brush = Brush.verticalGradient(
-            0.0f to Color.Black.copy(alpha = 0.84f),
-            0.14f to Color.Black.copy(alpha = 0.25f),
+            0.0f to Color.Black.copy(alpha = 0.88f),
+            0.16f to Color.Black.copy(alpha = 0.28f),
             0.48f to Color.Transparent,
-            0.82f to Color.Black.copy(alpha = 0.35f),
-            1.0f to Color.Black.copy(alpha = 0.90f)
+            0.80f to Color.Black.copy(alpha = 0.36f),
+            1.0f to Color.Black.copy(alpha = 0.92f)
         )
     )
     // Clock-aware dark scrim behind the digits, date, and notification icons
     val clockCenter = Offset(size.width * 0.5f, size.height * clockYFrac)
-    val scrimRadius = size.minDimension * 0.56f
+    val scrimRadius = size.minDimension * 0.58f
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color.Black.copy(alpha = 0.50f),
-                Color.Black.copy(alpha = 0.22f),
+                Color.Black.copy(alpha = 0.54f),
+                Color.Black.copy(alpha = 0.24f),
                 Color.Transparent
             ),
             center = clockCenter,
@@ -401,6 +556,21 @@ private fun DrawScope.drawMonochromeProtectiveVignette(clockYFrac: Float) {
         ),
         radius = scrimRadius,
         center = clockCenter
+    )
+    // Subtle bottom Now Bar & battery contrast scrim
+    val footerCenter = Offset(size.width * 0.5f, size.height * 0.88f)
+    val footerRadius = size.minDimension * 0.44f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                Color.Black.copy(alpha = 0.42f),
+                Color.Transparent
+            ),
+            center = footerCenter,
+            radius = footerRadius
+        ),
+        radius = footerRadius,
+        center = footerCenter
     )
 }
 
@@ -410,8 +580,10 @@ fun AodBackgroundThumbnail(
     accent: Color,
     modifier: Modifier = Modifier,
     wallpaperImagePath: String = "",
-    wallpaperIntensity: Float = 0.34f,
+    wallpaperIntensity: Float = 0.42f,
     wallpaperFinish: AodWallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST,
+    wallpaperArtwork: AodMonoArtwork = AodMonoArtwork.LUNAR_PEAKS,
+    wallpaperCrop: AodWallpaperCrop = AodWallpaperCrop.CENTER,
     wallpaperVignette: Boolean = true,
     wallpaperBlur: Boolean = false
 ) {
@@ -430,6 +602,8 @@ fun AodBackgroundThumbnail(
             wallpaperImagePath = wallpaperImagePath,
             wallpaperIntensity = wallpaperIntensity.coerceAtLeast(0.45f),
             wallpaperFinish = wallpaperFinish,
+            wallpaperArtwork = wallpaperArtwork,
+            wallpaperCrop = wallpaperCrop,
             wallpaperVignette = wallpaperVignette,
             wallpaperBlur = wallpaperBlur,
             modifier = Modifier.fillMaxSize()
@@ -442,7 +616,9 @@ fun AodThemePresetThumbnail(
     preset: AodThemePreset,
     modifier: Modifier = Modifier,
     wallpaperImagePath: String = "",
-    wallpaperFinish: AodWallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST
+    wallpaperFinish: AodWallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST,
+    wallpaperArtwork: AodMonoArtwork = AodMonoArtwork.LUNAR_PEAKS,
+    wallpaperCrop: AodWallpaperCrop = AodWallpaperCrop.CENTER
 ) {
     AodLiveThemeThumbnail(
         clockStyle = preset.style,
@@ -452,6 +628,8 @@ fun AodThemePresetThumbnail(
         neonGlow = preset.neonGlow,
         wallpaperImagePath = wallpaperImagePath,
         wallpaperFinish = wallpaperFinish,
+        wallpaperArtwork = wallpaperArtwork,
+        wallpaperCrop = wallpaperCrop,
         modifier = modifier
     )
 }
@@ -470,6 +648,8 @@ fun AodLiveThemeMiniPreview(
         wallpaperImagePath = preferences.wallpaperImagePath,
         wallpaperIntensity = preferences.wallpaperIntensity,
         wallpaperFinish = preferences.wallpaperFinish,
+        wallpaperArtwork = preferences.wallpaperArtwork,
+        wallpaperCrop = preferences.wallpaperCrop,
         wallpaperVignette = preferences.wallpaperVignette,
         wallpaperBlur = preferences.wallpaperBlur,
         modifier = modifier
@@ -487,6 +667,8 @@ private fun AodLiveThemeThumbnail(
     wallpaperImagePath: String = "",
     wallpaperIntensity: Float = 0.42f,
     wallpaperFinish: AodWallpaperFinish = AodWallpaperFinish.HIGH_CONTRAST,
+    wallpaperArtwork: AodMonoArtwork = AodMonoArtwork.LUNAR_PEAKS,
+    wallpaperCrop: AodWallpaperCrop = AodWallpaperCrop.CENTER,
     wallpaperVignette: Boolean = true,
     wallpaperBlur: Boolean = false
 ) {
@@ -506,6 +688,8 @@ private fun AodLiveThemeThumbnail(
             wallpaperImagePath = wallpaperImagePath,
             wallpaperIntensity = wallpaperIntensity,
             wallpaperFinish = wallpaperFinish,
+            wallpaperArtwork = wallpaperArtwork,
+            wallpaperCrop = wallpaperCrop,
             wallpaperVignette = wallpaperVignette,
             wallpaperBlur = wallpaperBlur,
             modifier = Modifier.fillMaxSize()
